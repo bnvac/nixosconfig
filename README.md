@@ -106,7 +106,7 @@ Menu → System → Welcome / setup opens it again. The boot menu, the load scre
 
 ## Modules
 
-Only the essentials are on by default (desktop, apps, power, vpn, backups), so a fresh install stays small and light on RAM. Turn on what you use: `mod on <name>` / `mod off <name>`.
+Only the essentials are on by default (desktop, apps, power, vpn, backups, camera), so a fresh install stays small and light on RAM. Turn on what you use: `mod on <name>` / `mod off <name>`.
 
 | module | what |
 |---|---|
@@ -116,6 +116,7 @@ Only the essentials are on by default (desktop, apps, power, vpn, backups), so a
 | apps | the lean everyday set: **Brave** (ad/tracker blocking built in, !bangs via Brave Search; wallet, Rewards, VPN, AI chat and News switched off; Proton Pass pre-installed), LibreOffice, mpv, sound and network controls |
 | extras | the bigger apps: Chromium, Discord/Slack, music (Cider, mpd), Calibre, torrents + Stremio, Onshape, iPhone tools — **off by default** |
 | vpn | an optional VPN, **off until you switch it on** (`vpn on`, or menu → Network & privacy → VPN). Any WireGuard config (e.g. Proton: `vpn add file.conf`). When on it connects by itself, steps aside on any network where it doesn't work, and works alongside Tailscale, so it never costs you the internet |
+| camera | flip your camera horizontally with one switch (`camflip`, or menu → Devices → Camera: flip horizontally): in the camera itself when it can, otherwise as a second camera, "Mirrored camera", that every app can pick |
 | gaming | native Steam with Steam Play for every game, Proton-GE, NTSYNC, gamescope/gamemode, Xbox controllers, Prism Launcher. If Steam crashes while starting it fixes the usual cause and tries again by itself (`steam-fix` does it by hand) — **off by default** |
 | privacy | Tor (Tor Browser, per-app, system-wide — off until you turn it on), Proton (VPN, Mail, Pass, Authenticator, and Mail Bridge running in the background so Thunderbird gets your Proton mail — their own menu section), I2P, nheko — **off by default** |
 | platform | Docker, Flatpak/Flathub, AppImage, Distrobox, and apps built from any git repo (`gitApps`) — **off by default** |
