@@ -44,7 +44,7 @@ never depend on DNS there. It still asks its own Pi-hole first for everything el
 ## First-time setup
 
 1. **Turn it on:** `mod on homelab` (rebuilds).
-2. **Join Tailscale:** `sudo tailscale up`, sign in, then `tailscale ip -4` shows this machine's `100.x`
+2. **Join Tailscale:** `tailscale login`, sign in, then `tailscale ip -4` shows this machine's `100.x`
    address. Install the Tailscale app on your phone and laptop with the same account.
 3. **Tailscale DNS (the important one).** login.tailscale.com/admin/dns → **Nameservers → Add nameserver →
    Custom** → the `100.x` address from step 2 → turn on **Override DNS servers**. Now every device on your
