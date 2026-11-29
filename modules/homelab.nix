@@ -305,7 +305,7 @@ let
           ;;
         setup)
           cat <<EOF
-      1. Join Tailscale (once):   sudo tailscale up     (then: tailscale ip -4 → this machine's 100.x)
+      1. Join Tailscale (once):   tailscale login       (then: tailscale ip -4 → this machine's 100.x)
       2. Passwords:               homelab passwords
       3. Gitea account:           homelab git-admin
       4. Tailscale DNS (makes the names and ad-blocking work on every device):
@@ -449,7 +449,7 @@ in
     settings = {
       server = {
         HTTP_ADDR = "0.0.0.0"; HTTP_PORT = ports.git;
-        DOMAIN = addr; ROOT_URL = "${canon "git" ports.git}/";
+        ROOT_URL = "${canon "git" ports.git}/";  # (DOMAIN is gone upstream: ROOT_URL says it all)
         SSH_DOMAIN = addr;                  # git over ssh goes straight to port 2222, not via the proxy
         START_SSH_SERVER = true; SSH_PORT = ports.gitSsh; SSH_LISTEN_PORT = ports.gitSsh;
       };
