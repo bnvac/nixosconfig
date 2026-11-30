@@ -332,7 +332,40 @@ in
   backoffice-sync = sh "backoffice-sync" (with final; [ sqlite coreutils util-linux libnotify systemd ]) ./scripts/backoffice-sync.sh;
   desk = sh "desk" (with final; [ final.apps-menu final.lock-screen xdotool xprop jq gawk coreutils gnused
                                   procps wireplumber playerctl brightnessctl libnotify maim util-linux ]) ./scripts/desk.sh;
-  lock-screen = sh "lock" [ final.xsecurelock ] ./scripts/lock.sh;
+  # The lock screen's picture: the dodecahedron tumbling inside a thin ring
+  # with viewfinder corners (the load screen's look), a 3-second seamless
+  # loop rendered at build time from branding/dodeca.py.
+  lock-video = let
+    b = import ../branding/branding.nix;
+    c = b.colors;
+    mono = "${final.dejavu_fonts}/share/fonts/truetype/DejaVuSansMono.ttf";
+    spaced = final.lib.concatStringsSep " " (final.lib.stringToCharacters (final.lib.toUpper b.tagline));
+  in final.runCommand "moore-lock.mp4" {
+    nativeBuildInputs = [ (final.python3.withPackages (p: [ p.pillow ])) final.imagemagick final.ffmpeg-headless ];
+  } ''
+    python3 -I ${../branding/dodeca.py} pngs 40 48 frames ${mono} 11
+    magick -size 1920x1080 xc:'${c.background}' \
+      -fill none -stroke '${c.dim}' -strokewidth 2 -draw "circle 960,500 960,110" \
+      -stroke '${c.text}' -strokewidth 2 \
+      -draw "polyline 690,270 690,230 730,230" -draw "polyline 1190,230 1230,230 1230,270" \
+      -draw "polyline 690,730 690,770 730,770" -draw "polyline 1190,770 1230,770 1230,730" \
+      -stroke none -font ${mono} -pointsize 20 -fill '${c.dim}' \
+      -gravity north -annotate +0+930 '${spaced}' -depth 8 PNG24:bg.png
+    ffmpeg -hide_banner -loglevel error -loop 1 -framerate 16 -i bg.png -framerate 16 -i frames/frame-%03d.png \
+      -filter_complex "[1:v]scale=-2:520[s];[0:v][s]overlay=(W-w)/2:(H-h)/2-40:shortest=1,format=yuv420p" \
+      -frames:v 48 -c:v libx264 -preset slow -crf 20 -tune animation -movflags +faststart -f mp4 $out
+  '';
+  # xsecurelock "saver": plays that loop in the lock window, on every screen.
+  lock-saver = final.writeShellScript "saver-moore" ''
+    exec ${final.mpv}/bin/mpv --wid="$XSCREENSAVER_WINDOW" --loop-file=inf --no-audio --really-quiet \
+      --no-input-default-bindings --input-vo-keyboard=no --input-cursor=no --no-osc --osd-level=0 \
+      --no-stop-screensaver --hwdec=auto --background=color --background-color='#000000' ${final.lock-video}
+  '';
+  lock-screen = final.writeShellApplication {
+    name = "lock";
+    runtimeInputs = [ final.xsecurelock ];
+    text = "export XSECURELOCK_SAVER=${final.lock-saver}\n" + builtins.readFile ./scripts/lock.sh;
+  };
   nix2-pull = sh "nix2-pull" (with final; [ git coreutils gnused util-linux findutils ]) ./scripts/pull.sh;
   nix2-prebuild = sh "nix2-prebuild" (with final; [ git coreutils util-linux gnutar ]) ./scripts/prebuild.sh;
   screenshot      = sh "screenshot" (with final; [ maim xclip xdotool libnotify tesseract larbs-dmenu coreutils util-linux gnugrep ffmpeg-full slop xwininfo gawk pulseaudio ]) ./scripts/screenshot.sh;   # ffmpeg-full: the plain one can't capture the screen (no x11grab)
