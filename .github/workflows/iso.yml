@@ -1,5 +1,5 @@
 # Builds the installer USB image for every release (and on demand from the
-# Actions tab), and attaches it to the release as parajynx-installer.iso.
+# Actions tab), and attaches it to the release as mooreos-installer.iso.
 name: installer image
 on:
   release:
@@ -22,16 +22,16 @@ jobs:
       - name: Build the image
         run: |
           nix-build '<nixpkgs/nixos>' -A config.system.build.isoImage -I nixos-config=./installer/iso.nix
-          cp result/iso/*.iso parajynx-installer.iso
-          sha256sum parajynx-installer.iso > parajynx-installer.iso.sha256
+          cp result/iso/*.iso mooreos-installer.iso
+          sha256sum mooreos-installer.iso > mooreos-installer.iso.sha256
       - uses: actions/upload-artifact@v4
         with:
-          name: parajynx-installer
-          path: parajynx-installer.iso*
+          name: mooreos-installer
+          path: mooreos-installer.iso*
       - name: Attach to the release
         if: github.event_name == 'release'
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            parajynx-installer.iso
-            parajynx-installer.iso.sha256
+            mooreos-installer.iso
+            mooreos-installer.iso.sha256

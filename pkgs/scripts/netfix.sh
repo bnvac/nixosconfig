@@ -57,9 +57,9 @@ else
 fi
 
 step "3. VPN"
-if nmcli -t -f NAME connection show --active | grep -qx parajynx-vpn; then
+if nmcli -t -f NAME connection show --active | grep -qx moore-vpn; then
   n=$(net)
-  nmcli connection down id parajynx-vpn >/dev/null 2>&1 || true
+  nmcli connection down id moore-vpn >/dev/null 2>&1 || true
   [ -n "$n" ] && touch "/var/lib/vpn-auto/blocked/$n" 2>/dev/null
   sleep 3
   if works; then

@@ -331,7 +331,7 @@ let
       8. Minecraft:               homelab minecraft on   → open the control panel, log in with
          'homelab passwords', create a server (Fabric/Forge/NeoForge for mods, Paper for plugins),
          upload mods under Files → mods/. 'homelab minecraft off' when you're done.
-      9. Other parajynx machines:     on each, settings.local.nix: homelabServer = "${addr}";
+      9. Other MooreOS machines:     on each, settings.local.nix: homelabServer = "${addr}";
          their menu (Super+Alt+d) then lists this machine's services by itself.
       Full guide: /etc/nixos/docs/HOMELAB.md
       EOF
@@ -702,7 +702,7 @@ in
   users.users.immich.extraGroups = lib.mkIf (on "photos") [ "video" "render" ];
 
   # ── Backups of your other machines ───────────────────────────────────────
-  # restic's REST server, Tailscale only: every parajynx machine with
+  # restic's REST server, Tailscale only: every MooreOS machine with
   # homelabServer set backs up here each day (the `backups` module), one
   # repository per machine under <dataDir>/backups/<machine>. Each is
   # encrypted with your backup passphrase, so this server can't read them.

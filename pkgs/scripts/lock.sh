@@ -18,4 +18,21 @@ export XSECURELOCK_AUTH_WARNING_COLOR="#ff8a8a"
 export XSECURELOCK_AUTH_TIMEOUT=60               # prompt hides after a minute idle; any key brings it back
 export XSECURELOCK_BLANK_TIMEOUT=300             # screen off after 5 locked minutes (the animation stops too)
 export XSECURELOCK_SAVER_STOP_ON_BLANK=1
-exec xsecurelock "$@"
+# USB lock (settings usbLock; on for laptops): while the screen is locked,
+# only USB devices this machine already knows are accepted; anything new
+# plugged in is blocked (a "keyboard" stick that types commands, say).
+usb=false
+if systemctl is-active --quiet usbguard.service 2>/dev/null; then
+  usbguard set-parameter ImplicitPolicyTarget block >/dev/null 2>&1 && usb=true
+  before=$(usbguard list-devices --blocked 2>/dev/null | wc -l)
+fi
+xsecurelock "$@"; rc=$?
+if $usb; then
+  usbguard set-parameter ImplicitPolicyTarget allow >/dev/null 2>&1 || true
+  after=$(usbguard list-devices --blocked 2>/dev/null | wc -l)
+  if [ "$after" -gt "$before" ]; then
+    notify-send -a USB -u critical "USB device blocked" \
+      "Something was plugged in while the screen was locked and was kept off. Unplug and plug it back in to use it, or: menu → Devices → USB: trust what's plugged in now." 2>/dev/null || true
+  fi
+fi
+exit "$rc"

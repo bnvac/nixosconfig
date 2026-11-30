@@ -1,4 +1,4 @@
-# parajynx's settings: every value you can change, with its default.
+# MooreOS's settings: every value you can change, with its default.
 #
 # DON'T EDIT THIS FILE for your own machine. Your values live in
 # settings.local.nix next to it (not in git, so updates never clash with
@@ -16,8 +16,8 @@ let
   defaults = {
     # ── You and this machine (menu setup asks for these) ────────────────────
     username = "user";
-    fullName = "parajynx user";
-    hostName = "parajynx";
+    fullName = "MooreOS user";
+    hostName = "moore";
     timeZone = "UTC";
     # "desktop" or "laptop" — laptops get battery/thermal tuning (`power`).
     device = "desktop";
@@ -41,6 +41,10 @@ let
     batteryLimit = null;
     # Unlock and sudo with a fingerprint reader as well as the password.
     fingerprint = false;
+    # USB lock: while the screen is locked, only USB devices this machine
+    # already knows work (blocks "keyboard" sticks that type commands).
+    # Default: on for laptops. usbLock = true / false to choose.
+    # usbLock = true;
     # Run AI models on this machine's GPU (the `assistant` module). Default:
     # on for a desktop with a GPU; laptops use an API key instead.
     # localAI = true;
@@ -70,10 +74,13 @@ let
       auto = false;            # true: on after every boot. false: off until `vpn on`
       giveUpSeconds = 10;      # nothing through the VPN this long → off on that network
       retryBlockedHours = 12;  # then try that network again after this long (or `vpn retry`)
+      # Per-app levels (the `via` command; menu → Network & privacy → Levels):
+      clearApps = [ ];         # always outside the VPN, e.g. [ "steam" ] (big downloads)
+      torApps = [ ];           # always through Tor, e.g. [ "chromium" ]
     };
 
     # ── Modules ───────────────────────────────────────────────────────────────
-    # Which are on comes from the marker files in mods/ (parajynx's defaults),
+    # Which are on comes from the marker files in mods/ (MooreOS's defaults),
     # and here you override any of them: modules.gaming = false;
     modules = { };
 

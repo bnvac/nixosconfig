@@ -1,6 +1,6 @@
 # Securing your tailnet
 
-Tailscale is what lets your laptop, phone and the home server reach each other: every parajynx machine
+Tailscale is what lets your laptop, phone and the home server reach each other: every MooreOS machine
 runs it, sync and DeviceLink use nothing else, and the homelab's pages open only through it. So whoever
 can get into your tailnet can get to everything. These steps keep that to you, in order of how much they
 matter.
@@ -69,7 +69,7 @@ your tailnet: members are "you" in the policy.
 
 ## 6. Leave the public doors shut
 
-- **Funnel** (publishing a service to the whole internet) stays off. Nothing in parajynx needs it.
+- **Funnel** (publishing a service to the whole internet) stays off. Nothing in MooreOS needs it.
 - **Serve** is fine: it only shares inside the tailnet.
 - Approve **exit node** and **subnet routes** only for the server (the policy does that for you).
 - **Tailscale SSH** isn't needed: the server has no SSH open, you use it from its own screen.
@@ -100,7 +100,7 @@ set `tailscaleAcceptRoutes = true;`, and if the home server's DNS stops answerin
 switches the machine to the network's own DNS within 20 seconds and back once it answers again. Still
 stuck? Menu → Network & privacy → **Internet not working? Fix it** (`netfix`).
 
-## What parajynx does on its side
+## What MooreOS does on its side
 
 - Every service, sync, DeviceLink pairing and screen sharing listen only on the Tailscale interface.
   The home network sees Pi-hole's DNS port and the Minecraft game ports (when Minecraft is on), and

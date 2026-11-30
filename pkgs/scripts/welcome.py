@@ -1,4 +1,4 @@
-# welcome — parajynx's first-run setup, in a window.
+# welcome — MooreOS's first-run setup, in a window.
 #
 # Opens by itself at your first login (and any time from the menu: System →
 # Welcome / setup). Five steps, each optional:
@@ -72,9 +72,9 @@ def tailscale():
 
 
 def vpn():
-    have, _ = run(["nmcli", "-g", "connection.uuid", "connection", "show", "id", "parajynx-vpn"])
+    have, _ = run(["nmcli", "-g", "connection.uuid", "connection", "show", "id", "moore-vpn"])
     _, active = run(["nmcli", "-t", "-f", "NAME", "connection", "show", "--active"])
-    return {"configured": have == 0, "connected": "parajynx-vpn" in active.split()}
+    return {"configured": have == 0, "connected": "moore-vpn" in active.split()}
 
 
 def machines(server):
@@ -104,7 +104,7 @@ def state():
 def terminal(script, *args):
     """Run a shell script (with "$@" = args) in a terminal that waits for Enter."""
     body = script + '\necho; printf "Done. Press Enter to close. "; read -r _'
-    subprocess.Popen(["st", "-t", "parajynx setup", "-e", "sh", "-c", body, "sh", *args],
+    subprocess.Popen(["st", "-t", "MooreOS setup", "-e", "sh", "-c", body, "sh", *args],
                      start_new_session=True)
 
 

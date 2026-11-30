@@ -1,10 +1,10 @@
-# Contributing to parajynx
+# Contributing to MooreOS
 
 Thanks for helping! Bug reports, ideas and pull requests are all welcome.
 
 ## Trying a change
 
-On a parajynx machine, `/etc/nixos` *is* your clone: edit, then `rebuild`. If it
+On a MooreOS machine, `/etc/nixos` *is* your clone: edit, then `rebuild`. If it
 goes wrong, `menu rollback` (or pick an older entry at boot) brings the last
 working system back.
 

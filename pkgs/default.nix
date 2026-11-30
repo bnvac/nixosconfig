@@ -90,7 +90,7 @@ in
                        $'\tif ((ev->window == root) && (ev->atom == XA_WM_NAME)) {\n\t\tupdatestatus();\n\t} else if ((ev->window == root) && (ev->atom == XA_RESOURCE_MANAGER) && ev->state != PropertyDelete) {\n\t\txrdb(NULL);\n\t} else if (ev->state == PropertyDelete) {' \
         --replace-fail $'        scheme[i] = drw_scm_create(drw, colors[i], 3);\n\n    focus(NULL);' \
                        $'        scheme[i] = drw_scm_create(drw, colors[i], 3);\n\n    for (Monitor *m = mons; m; m = m->next)\n        for (Client *c = m->clients; c; c = c->next) {\n            XSetWindowBorder(dpy, c->win, scheme[SchemeNorm][ColBorder].pixel);\n            if (c->bw != borderpx && !c->isfullscreen) {\n                XWindowChanges wc = { .border_width = borderpx };\n                c->bw = borderpx;\n                XConfigureWindow(dpy, c->win, CWBorderWidth, &wc);\n            }\n        }\n\n    focus(NULL);'
-      # Super+F3 (LARBS's displayselect) opens parajynx's display tool instead.
+      # Super+F3 (LARBS's displayselect) opens MooreOS's display tool instead.
       substituteInPlace config.h \
         --replace-fail '{.v = (const char*[]){ "displayselect", NULL } }' '{.v = (const char*[]){ "menu", "displays", NULL } }'
       # Screenshots: Print / Shift+Print run `screenshot` (absolute save path,
@@ -210,8 +210,8 @@ in
         3) notify-send "Status bar" "🔒 VPN on · 🔓 VPN off here · 🧅 Tor for everything · 🔗 Tailscale connected. Click: Network & privacy." ;;
       esac
       out=""
-      if nmcli -t -f NAME connection show --active 2>/dev/null | grep -qx parajynx-vpn; then out="🔒"
-      elif nmcli -g connection.uuid connection show id parajynx-vpn >/dev/null 2>&1; then out="🔓"; fi
+      if nmcli -t -f NAME connection show --active 2>/dev/null | grep -qx moore-vpn; then out="🔒"
+      elif nmcli -g connection.uuid connection show id moore-vpn >/dev/null 2>&1; then out="🔓"; fi
       if systemctl is-active --quiet tor-transparent 2>/dev/null; then out="$out🧅"; fi
       if tailscale status --json 2>/dev/null | jq -e '.BackendState == "Running"' >/dev/null 2>&1; then
         out="''${out:+$out }🔗"
@@ -363,7 +363,7 @@ in
   '';
   lock-screen = final.writeShellApplication {
     name = "lock";
-    runtimeInputs = [ final.xsecurelock ];
+    runtimeInputs = with final; [ xsecurelock usbguard systemd libnotify gnugrep coreutils ];
     text = "export XSECURELOCK_SAVER=${final.lock-saver}\n" + builtins.readFile ./scripts/lock.sh;
   };
   nix2-pull = sh "nix2-pull" (with final; [ git coreutils gnused util-linux findutils ]) ./scripts/pull.sh;
@@ -377,14 +377,16 @@ in
     export PATH="$PATH:${prev.lib.makeBinPath (with final; [ git libsecret zenity libnotify larbs-dmenu ])}"
     exec ${raw}/bin/site-push "$@"
   '';
-  # parajynx's built-in wallpapers, drawn at build time (pkgs/scripts/wallpapers-gen.py):
-  # the snowy night plus aurora, dusk ridge, blueprint, topography, circuit board.
-  nix2-wallpapers = final.runCommand "nix2-wallpapers" {
-    nativeBuildInputs = [ (final.python3.withPackages (ps: [ ps.pillow ps.numpy ])) ];
+  # MooreOS's built-in wallpapers, drawn at build time (branding/wallpapers.py):
+  # dodeca (the default), ring, signal, grid, void. Monochrome, the boot
+  # screens' look. Installed to share/wallpapers, which the system profile
+  # links at a path that never changes: /run/current-system/sw/share/wallpapers.
+  nix2-wallpapers = final.runCommand "moore-wallpapers" {
+    nativeBuildInputs = [ (final.python3.withPackages (ps: [ ps.pillow ])) ];
   } ''
-    mkdir -p $out
-    python3 ${./scripts/wallpapers-gen.py} $out
-    cp ${final.snow-wallpaper} $out/snowy-night.png
+    mkdir -p $out/share/wallpapers
+    python3 -I ${../branding/wallpapers.py} $out/share/wallpapers ${../branding/dodeca.py} \
+      ${final.dejavu_fonts}/share/fonts/truetype/DejaVuSansMono.ttf
   '';
 
   # The wallpaper picker (GTK): built-in wallpapers, your pictures, and live
@@ -403,7 +405,7 @@ in
       '';
       preFixup = ''
         gappsWrapperArgs+=(--suffix PATH : ${prev.lib.makeBinPath (with final; [ procps xdg-utils systemd xwallpaper ])}
-                           --set-default WALLPAPER_BUILTIN_DIR ${final.nix2-wallpapers})
+                           --set-default WALLPAPER_BUILTIN_DIR /run/current-system/sw/share/wallpapers)
       '';
       meta.mainProgram = "wallpapers";
     };
@@ -428,7 +430,7 @@ in
   offtimer        = sh "offtimer" (with final; [ systemd coreutils gnused gawk libnotify larbs-dmenu ]) ./scripts/offtimer.sh;
   netfix          = sh "netfix" (with final; [ networkmanager curl util-linux glibc.bin coreutils gnugrep systemd tailscale ]) ./scripts/netfix.sh;
   backup          = sh "backup" (with final; [ restic coreutils util-linux libnotify curl git jq ]) ./scripts/backup.sh;
-  # fastfetch (also as `neofetch`) with parajynx's own layout (pkgs/fastfetch/
+  # fastfetch (also as `neofetch`) with MooreOS's own layout (pkgs/fastfetch/
   # config.jsonc), unless you have ~/.config/fastfetch/config.jsonc. The logo
   # is the tumbling dodecahedron (branding/dodeca.py), spinning for a moment, in the wallpaper's
   # accent colour — except inside a git repo that has its own logo: drop a
@@ -572,8 +574,6 @@ in
 
   # Apps from any git repo, listed in settings.gitApps (see pkgs/gitapps.nix).
   gitApps = import ./gitapps.nix { inherit final prev tracked fetchPinned; };
-  snow-wallpaper  = final.runCommand "snow-wallpaper.png" { nativeBuildInputs = [ final.imagemagick ]; }
-    "bash ${./scripts/snow-wallpaper.sh} $out";
 
   # ── SlowTyper — types text into the focused window at a human pace ─────────
   # Only its command-line half (cli/); the browser extension in the same repo

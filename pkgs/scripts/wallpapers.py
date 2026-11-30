@@ -1,5 +1,5 @@
 # wallpapers — pick your wallpaper (Super+Alt+w).
-#   Built in          parajynx's own wallpapers (snowy night, aurora, dusk, …)
+#   Built in          MooreOS's own wallpapers (dodecahedron, ring, signal, grid, void)
 #   My pictures       your images in ~/Pictures/wallpapers
 #   Live              your Wallpaper Engine wallpapers from the Steam Workshop,
 #                     played on every screen by the wallpaper-live service
@@ -34,8 +34,7 @@ IMAGES = (".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif")
 TW, TH = 232, 131                     # thumbnail size (16:9)
 FITS = [("Fill the screen", "zoom"), ("Fit inside", "maximize"), ("Centre", "center"),
         ("Tile", "tile"), ("Stretch", "stretch")]
-NAMES = {"snowy-night": "Snowy night", "aurora": "Aurora", "dusk": "Dusk ridge",
-         "blueprint": "Blueprint", "topography": "Topography", "circuit": "Circuit board"}
+NAMES = {"dodeca": "Dodecahedron", "ring": "Ring", "signal": "Signal", "grid": "Grid", "void": "Void"}
 
 CSS = b"""
 .side { background: alpha(@theme_bg_color, .6); border-right: 1px solid alpha(@theme_fg_color, .08); }
