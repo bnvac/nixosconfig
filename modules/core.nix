@@ -25,7 +25,7 @@ let
     (`${s.username}`), timezone ${s.timeZone}.
 
     ## Shape of the config
-    - `/etc/nixos/configuration.nix` — picks modules: parajynx's defaults are the
+    - `/etc/nixos/configuration.nix` — picks modules: MooreOS's defaults are the
       marker files in `/etc/nixos/mods/`, overridden by `modules.<name>` in
       settings.local.nix (`mod on|off` writes those).
     - `/etc/nixos/settings.nix` — every setting with its default (in git).
@@ -104,7 +104,7 @@ let
       *.home.arpa with the tailnet address; http://<host>/ is a start page and
       /services.json the list). Minecraft: Crafty Controller in Docker (host
       networking, no VPN), OFF until `homelab minecraft on|off` (no password,
-      polkit); panel :8443 / minecraft.home.arpa. Other parajynx machines list the
+      polkit); panel :8443 / minecraft.home.arpa. Other MooreOS machines list the
       services in their menu with settings.homelabServer = "<host>"
       (homelab-discover → ~/.local/state/nixmenu/homelab.tsv). Guide: docs/HOMELAB.md.
       `homelab status|vpn|minecraft|passwords|git-admin|setup`. With settings.homelab.benos.url
@@ -155,7 +155,7 @@ let
       (settings.kernel); zram, earlyoom (never kills Steam/games) and ananicy keep
       it responsive.
     - `wallpapers` (Super+Alt+w): built-in wallpapers (pkgs.nix2-wallpapers,
-      drawn at build time by pkgs/scripts/wallpapers-gen.py), pictures from
+      drawn at build time by branding/wallpapers.py), pictures from
       ~/Pictures/wallpapers (setbg; fit in ~/.config/wallpapers/fit), or live
       Wallpaper Engine wallpapers from the Steam Workshop, played by the
       wallpaper-live user service (linux-wallpaperengine; choice saved in
@@ -402,7 +402,7 @@ let
     }
 
     while true; do
-      a=$(gum choose --header "parajynx — $(getset hostName) [$(getset device)]" \
+      a=$(gum choose --header "MooreOS — $(getset hostName) [$(getset device)]" \
         "Onboarding (guided setup)" "Modules on/off" "Edit settings" "AI model" \
         "Update system (pull + rebuild)" "Rebuild now" "Open Neb dashboard" "Quit") || exit 0
       case "$a" in
@@ -419,7 +419,7 @@ let
   '';
 
   # `mod` — modules on/off. Your choice goes in settings.local.nix
-  # (modules.<name>), so updates never undo it; mods/ holds parajynx's defaults.
+  # (modules.<name>), so updates never undo it; mods/ holds MooreOS's defaults.
   mod = pkgs.writeShellScriptBin "mod" ''
     dir=/etc/nixos
     all() { for f in "$dir"/modules/*.nix; do n=$(basename "$f" .nix); [ "$n" = core ] || echo "$n"; done; }
@@ -508,7 +508,7 @@ in
   # network; the others (from + key) download from it before the internet, so
   # your own apps and anything else it already built never compile twice.
   # Signed with this machine's own key, so the others accept only its builds.
-  # (It shares /nix/store: software only — parajynx keeps no secrets there.)
+  # (It shares /nix/store: software only — MooreOS keeps no secrets there.)
   services.harmonia.cache = lib.mkIf share.serve {
     enable = true;
     signKeyPaths = [ "/var/lib/nix2/cache-key" ];
@@ -678,7 +678,7 @@ in
   networking.networkmanager.enable = true;
   networking.firewall.enable = true;
 
-  # Tailscale on every parajynx machine (desktop or laptop), so your devices
+  # Tailscale on every MooreOS machine (desktop or laptop), so your devices
   # always find each other and the home server (homelab module) from anywhere.
   # Sign in once: menu → Network & privacy → Tailscale (or `tailscale login`).
   # "client" lets a laptop use the server's home-network bridge and exit node;

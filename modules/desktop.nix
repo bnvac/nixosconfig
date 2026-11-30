@@ -2,8 +2,11 @@
 { config, pkgs, lib, ... }:
 let
   s = import ../settings.nix;
+  usbLock = s.usbLock or ((s.device or "desktop") == "laptop");
   clipForget = s.clipboardForgetMinutes or 30;   # minutes; 0 = never
-  wallpaper = pkgs.snow-wallpaper;          # snowy night, drawn at build time (pkgs/scripts)
+  # The default wallpaper, at a path that survives updates (a Nix store path
+  # would be cleaned away after an update and the wallpaper would fall back).
+  wallpaper = "/run/current-system/sw/share/wallpapers/dodeca.png";
   kbLayout = s.keyboardLayout or "us";
   kbVariant = s.keyboardVariant or "";
 
@@ -239,9 +242,27 @@ in
       extraSessionCommands = ''
         export _JAVA_AWT_WM_NONREPARENTING=1
         [ -f "$HOME/.config/x11/xresources" ] && ${pkgs.xrdb}/bin/xrdb -merge "$HOME/.config/x11/xresources"
+        # Once: wipe the old wallpapers (the snowy/aurora set, and any picked
+        # from the Nix store, whose files an update cleans away) and the colours
+        # taken from them, so this machine starts clean on the MooreOS default.
+        bg="$HOME/.local/share/bg"; mkdir -p "$HOME/.local/share"
+        if [ ! -e "$HOME/.local/state/nix2/wallpaper-moore" ]; then
+          rm -f "$bg" "$HOME/.config/wallpapers/live"
+          systemctl --user stop wallpaper-live.service 2>/dev/null || true
+          ln -sfn ${wallpaper} "$bg"
+          ${pkgs.rice}/bin/rice auto >/dev/null 2>&1 || true
+          mkdir -p "$HOME/.local/state/nix2" && touch "$HOME/.local/state/nix2/wallpaper-moore"
+        fi
+        # A wallpaper whose file is gone (or one in the Nix store, which an
+        # update can clean away): back to the default instead of a blank screen.
+        case "$(readlink "$bg" 2>/dev/null)" in /nix/store/*) rm -f "$bg" ;; esac
+        [ -e "$bg" ] || ln -sfn ${wallpaper} "$bg"
         # Your look from `rice` (theme, gaps, opacity, light/dark), on top.
         export NIX2_TERM_OPACITY=${toString s.termOpacity} NIX2_PICOM_CONF=${picomConf}
         ${pkgs.rice}/bin/rice apply --startup 2>/dev/null || true
+        # USB lock: if a lock screen ever died while locked, new USB devices
+        # would stay blocked; logging in always lifts that.
+        ${lib.optionalString usbLock "${pkgs.usbguard}/bin/usbguard set-parameter ImplicitPolicyTarget allow >/dev/null 2>&1 || true"}
         [ -f "$HOME/.config/xsettingsd/xsettingsd.conf" ] && ${pkgs.xsettingsd}/bin/xsettingsd &
         ${pkgs.larbs-dwmblocks}/bin/dwmblocks &
         picomconf=${picomConf}; [ -f "$HOME/.config/nix2/picom.conf" ] && picomconf="$HOME/.config/nix2/picom.conf"
@@ -263,8 +284,6 @@ in
         # Screens (the layout you kept for this set of monitors, menu displays)
         # and then the wallpaper, alongside the desktop starting rather than
         # before it: dwm follows screen changes by itself (~0.4 s sooner).
-        bg="$HOME/.local/share/bg"
-        [ -e "$bg" ] || { mkdir -p "$HOME/.local/share"; ln -sfn ${wallpaper} "$bg"; }
         fit=$(cat "$HOME/.config/wallpapers/fit" 2>/dev/null) || fit=zoom   # set in `wallpapers`
         { ${pkgs.autorandr}/bin/autorandr --change >/dev/null 2>&1
           ${pkgs.xwallpaper}/bin/xwallpaper "--''${fit:-zoom}" "$bg"; } &
@@ -290,7 +309,7 @@ in
   # …a few seconds after the desktop is up, and below it in priority, so the
   # desktop is usable at once instead of fighting Proton, Discord & co. for
   # the disk. (A drop-in for every app-*@autostart.service.)
-  systemd.packages = [ (pkgs.writeTextDir "lib/systemd/user/app-.service.d/parajynx-later.conf" ''
+  systemd.packages = [ (pkgs.writeTextDir "lib/systemd/user/app-.service.d/moore-later.conf" ''
     [Service]
     ExecStartPre=${pkgs.coreutils}/bin/sleep 4
     Nice=5
@@ -444,8 +463,34 @@ in
   };
 
   environment.etc."nixmenu/menu.tsv".text = menuTsv;
+
   my.selfhosted = s.selfhosted or { };
+
+  # USB lock (settings usbLock; on by default for laptops): unlocked, USB
+  # works as always; while the screen is locked (`lock` switches this), only
+  # devices this machine knows are accepted. "Known" = what was plugged in
+  # when this was first set up, or when you last chose
+  # menu → Devices → USB: trust what's plugged in now.
+  services.usbguard = lib.mkIf usbLock {
+    enable = true;
+    implicitPolicyTarget = "allow";            # unlocked: everything works
+    presentDevicePolicy = "allow";
+    presentControllerPolicy = "allow";
+    insertedDevicePolicy = "apply-policy";
+    IPCAllowedUsers = [ "root" s.username ];   # so `lock` can switch it
+  };
+  # First start: today's devices are the known ones.
+  systemd.services.usbguard.preStart = lib.mkIf usbLock (lib.mkForce ''
+    f=/var/lib/usbguard/rules.conf
+    mkdir -p /var/lib/usbguard
+    [ -s "$f" ] || ${pkgs.usbguard}/bin/usbguard generate-policy > "$f" || touch "$f"
+    chmod 600 "$f"
+  '');
   my.menu = lib.mkMerge [
+    (lib.mkIf usbLock { "Devices" = [
+      { label = "USB: trust what's plugged in now"; mode = "term";
+        run = "/run/wrappers/bin/sudo sh -c 'usbguard generate-policy > /var/lib/usbguard/rules.conf && systemctl restart usbguard' && echo 'These devices now work while the screen is locked too.'"; }
+    ]; })
     {
       "System" = [
         { label = "Welcome / setup (modules, Tailscale, VPN, backups)"; run = "welcome"; }
@@ -499,7 +544,7 @@ in
     timerConfig = { OnStartupSec = "1min"; OnUnitActiveSec = "30min"; };
   };
 
-  my.packages = [ dash drives pkgs.nixmenu mykeys nightlight displaysRefresh homelabDiscover ] ++ dashItems ++ (with pkgs; [
+  my.packages = [ dash drives pkgs.nixmenu mykeys nightlight displaysRefresh homelabDiscover pkgs.nix2-wallpapers ] ++ dashItems ++ (with pkgs; [
     wallpapers wallpaper-live site-push rice xsettingsd sb-privacy sb-homelab welcome pastecheck
     (makeDesktopItem {
       name = "rice"; desktopName = "Look & feel"; exec = "rice";
@@ -523,5 +568,7 @@ in
   programs.dconf.enable = true;
   services.gnome.gnome-keyring.enable = true;
   programs.gnupg.agent = { enable = true; pinentryPackage = pkgs.pinentry-gtk2; };
-  environment.pathsToLink = [ "/share/terminfo" ];
+  # terminfo; and the built-in wallpapers at a fixed path that survives
+  # updates: /run/current-system/sw/share/wallpapers.
+  environment.pathsToLink = [ "/share/terminfo" "/share/wallpapers" ];
 }

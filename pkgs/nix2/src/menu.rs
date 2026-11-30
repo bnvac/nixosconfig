@@ -235,7 +235,7 @@ pub fn run(args: &[String]) -> i32 {
             rows.push(EVERYTHING.to_string());
         }
         let prompt = if path.is_empty() {
-            "parajynx:".to_string()
+            "MooreOS:".to_string()
         } else {
             format!("{}:", path.replace('/', " › "))
         };

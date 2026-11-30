@@ -1,6 +1,6 @@
 # Your home server (the `homelab` module)
 
-One parajynx desktop that also runs your own services 24/7, reachable from your phone, laptop and other
+One MooreOS desktop that also runs your own services 24/7, reachable from your phone, laptop and other
 machines over **Tailscale**, and from nowhere else.
 
 ```
@@ -68,7 +68,7 @@ and an access policy that gives friends Minecraft and nothing else. Step by step
 
 ## Backups of your other machines
 
-Every parajynx machine with `homelabServer = "live";` backs up to this server every day, from anywhere
+Every MooreOS machine with `homelabServer = "live";` backs up to this server every day, from anywhere
 on your tailnet: its home folder and its own settings, encrypted with your backup passphrase (this server
 can't read them). Not the parts your config or the internet gives back (the rest of /etc/nixos, Steam
 games, caches, compilers' downloads, VM disks…).
@@ -105,7 +105,7 @@ Tailscale already connects your devices to this machine's services. Two more bri
 
 Find your home network's range with `ip -4 route | grep -v tailscale` (the line with `src`, e.g.
 `192.168.1.0/24`). Remove a setting and `menu update` and the bridge is withdrawn: the flags are restated at
-every boot. On parajynx laptops, set `tailscaleAcceptRoutes = true;` to use the home-network bridge (off by default: on a Wi-Fi with the same addresses as home it breaks that Wi-Fi); phones do it
+every boot. On MooreOS laptops, set `tailscaleAcceptRoutes = true;` to use the home-network bridge (off by default: on a Wi-Fi with the same addresses as home it breaks that Wi-Fi); phones do it
 automatically.
 
 ## Names vs ports
@@ -117,7 +117,7 @@ completely with `homelab.proxy = false;`, and every link goes back to `live:port
 
 ## Your other desktops pick it up by themselves
 
-Tailscale is on every parajynx machine already; sign each one in once (menu → Network & privacy →
+Tailscale is on every MooreOS machine already; sign each one in once (menu → Network & privacy →
 "Tailscale", or `tailscale login`). Then add to its `settings.local.nix`:
 
 ```nix
@@ -161,7 +161,7 @@ Pick the Minecraft version, give it RAM (4–6 GB is comfortable for a modded se
 1. In the server → **Files** → `mods/`, upload the `.jar` files. Use mods made for the same loader and
    Minecraft version: Modrinth and CurseForge show both.
 2. Restart the server from the panel.
-3. Players need the same mods on their side. Prism Launcher (already on parajynx) can install the matching
+3. Players need the same mods on their side. Prism Launcher (already on MooreOS) can install the matching
    pack in one click.
 
 For a whole modpack, download its **server pack** zip and use **Import Server** → upload the zip.

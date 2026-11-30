@@ -2,8 +2,8 @@
 # fastfetch), $cfg (the config), $logos (pkgs/fastfetch-logos), $frames (the
 # tumbling dodecahedron, one text file per frame, from branding/dodeca.py).
 #
-#  - The logo is the dodecahedron: in a terminal it spins in place for a
-#    moment, then stops at a random angle. Piped, or FASTFETCH_SPIN=0: no spin.
+#  - The logo is the dodecahedron, spinning in place until you press any key
+#    (that key isn't passed on). Piped, or FASTFETCH_SPIN=0: a still frame.
 #  - Inside a git repo that has its own logo (pkgs/fastfetch-logos/NAME.txt),
 #    that logo instead.
 #  - Colours come from the terminal's palette, which `rice` takes from your
@@ -34,13 +34,19 @@ rows=$(wc -l < "${all[0]}")
 [ "$lines" -lt "$(tput lines 2>/dev/null || echo 0)" ] || exit 0   # scrolled: leave it be
 trap 'printf "\033[?25h"' EXIT INT TERM
 printf '\033[?25l'
-steps=$(( n + stop ))
-for ((k = 1; k <= steps; k++)); do
+# Spin until a key is pressed (the wait for the key is the frame delay).
+# No keyboard to read (not a terminal): one turn, then stop.
+keys=/dev/tty; [ -r "$keys" ] && [ -t 0 ] || keys=""
+for ((k = 1; ; k++)); do
   f=${all[$(( k % n ))]}
   printf '\033[%dA\033[1B' "$lines"                     # to the logo's first row (1 padding line)
   while IFS= read -r row; do
     printf '\r\033[2C\033[34m%s\033[0m\n' "${row#\$1}"   # 2 columns of padding, accent colour
   done < "$f"
   printf '\033[%dB' $(( lines - 1 - rows ))
-  sleep 0.035
+  if [ -n "$keys" ]; then
+    read -rsn1 -t 0.04 _ < "$keys" && break
+  else
+    sleep 0.04; [ "$k" -ge $(( n + stop )) ] && break
+  fi
 done

@@ -45,10 +45,10 @@ mod on virt       # switch a module on (it rebuilds for you)
 
 **New computer (or one you're happy to wipe): the installer USB.**
 
-1. Download `parajynx-installer.iso` from the
+1. Download `mooreos-installer.iso` from the
    [latest release](https://github.com/bnvac/nixosconfig/releases/latest).
 2. Write it to a USB stick (4 GB+) with [balenaEtcher](https://etcher.balena.io)
-   or Ventoy, or `sudo dd if=parajynx-installer.iso of=/dev/sdX bs=4M status=progress`.
+   or Ventoy, or `sudo dd if=mooreos-installer.iso of=/dev/sdX bs=4M status=progress`.
 3. Boot from the stick (UEFI mode; turn off Secure Boot) and type
    `nix2-install`. It asks for your keyboard layout, connects to Wi-Fi, asks
    which disk to use (and erases it), whether to encrypt it, and a few
@@ -89,7 +89,7 @@ writes it, it's not in git, so updates never touch it.
 }
 ```
 
-`rebuild` applies changes. `menu update` pulls the newest parajynx and rebuilds.
+`rebuild` applies changes. `menu update` pulls the newest MooreOS and rebuilds.
 
 ## First login
 
@@ -97,6 +97,17 @@ A welcome window opens: pick what you'll use the machine for, sign in to Tailsca
 config, set up backups, and (on a new computer) bring your files over from another machine's backup.
 Menu → System → Welcome / setup opens it again. The boot menu, the load screen and the login screen
 (a tumbling ASCII dodecahedron, monochrome) come from `branding/`.
+
+## Security levels: VPN, normal, Tor, per app
+
+With the VPN on (`vpn on`), your apps go through it while the system itself and package downloads keep
+your normal connection, so updates never depend on the VPN (`vpn split off` sends everything through it).
+Per app: `via tor APP` (its own Tor), `via clear APP` (outside the VPN), `via vpn APP`. Make it permanent
+with `vpn.clearApps = [ "steam" ];` / `vpn.torApps = [ … ];`. On a network that always blocks VPNs:
+`vpn never` (and `vpn allow` to undo). All of it as switches: menu → Network & privacy → Levels.
+
+**USB lock** (laptops; `usbLock`): while the screen is locked, only USB devices the machine already knows
+work, so a "keyboard" stick that types commands is kept out. You're told after unlocking.
 
 ## One command: `menu`
 
@@ -163,7 +174,7 @@ Only the essentials are on by default (desktop, apps, power, vpn, backups, camer
 | `lock` | lock screen: just your username + password — **Super+Alt+l** (also on suspend / 10 idle min) |
 | `site-push` | publish a folder to its Neocities site — menu: Apps & files → "Publish a folder to Neocities". The site comes from the repo's `.neocities` file; only changed files upload |
 | `wallpapers` | the wallpaper picker — six built-in wallpapers (snowy night, aurora, dusk ridge, blueprint, topography, circuit board), your pictures, or live **Wallpaper Engine** ones from the Steam Workshop; fit, shuffle, snow on/off — **Super+Alt+w** |
-| `neofetch` / `fastfetch` | system summary with parajynx's eye logo, which blinks at you, and layout (version you can roll back from, modules on); your own `~/.config/fastfetch/config.jsonc` takes over — **Super+Alt+i** |
+| `neofetch` / `fastfetch` | system summary with the MooreOS dodecahedron, spinning until you press a key, and layout (version you can roll back from, modules on); your own `~/.config/fastfetch/config.jsonc` takes over — **Super+Alt+i** |
 | `snow on\|off` | the live falling snow (never piles up) |
 | `clipmenu` | clipboard history — **Super+Alt+c**. Copied text stays pasteable after you close the window it came from. In the terminal: **select = copy, right-click = paste** (Ctrl+Shift+C/V too) |
 | `nightlight` | night light on/off for now (warmer screen after sunset; `menu setup` sets where you are from your timezone) |
@@ -297,7 +308,7 @@ Source: GitHub Actions).
 
 ## Credits & license
 
-parajynx is MIT-licensed ([LICENSE](LICENSE)). The desktop is built on Luke
+MooreOS is MIT-licensed ([LICENSE](LICENSE)). The desktop is built on Luke
 Smith's [LARBS](https://larbs.xyz) builds of the suckless tools
-(dwm, st, dmenu), and on [NixOS](https://nixos.org) and nixpkgs. parajynx is an
+(dwm, st, dmenu), and on [NixOS](https://nixos.org) and nixpkgs. MooreOS is an
 independent project, not affiliated with the NixOS Foundation.

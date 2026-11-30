@@ -10,7 +10,7 @@
 #   rice corners 10           rounded window corners, in pixels (0 = square)
 #   rice gaps 12              space between windows, in pixels
 #   rice border 2             window border width, in pixels
-#   rice reset                back to parajynx's default look (auto)
+#   rice reset                back to MooreOS's default look (auto)
 #   rice apply                re-apply what's saved (the session runs this at login)
 #
 # By default (auto) the colours come from your wallpaper, kept calm: an almost
