@@ -86,6 +86,13 @@ let
       # default = "Open";        # the level on a fresh install
     };
 
+    # ── BeEF (`beef` module, off by default) ───────────────────────────────────
+    # Browser Exploitation Framework, for AUTHORISED testing only. `mod on beef`.
+    beef = {
+      image = "beefproject/beef:latest";   # the container image (parrotsec/beef is a fresher build)
+      # configPath = "/beef/config.yaml";   # where that image reads its config (set if you change image)
+    };
+
     # ── Modules ───────────────────────────────────────────────────────────────
     # Which are on comes from the marker files in mods/ (MooreOS's defaults),
     # and here you override any of them: modules.gaming = false;

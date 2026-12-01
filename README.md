@@ -156,6 +156,24 @@ Only the essentials are on by default (desktop, apps, power, vpn, backups, camer
 | slowtyper | SlowTyper: types the clipboard (or any text) into the focused window at a human pace, from the menu: pick how long it should take (or type 7, 1h30, 60wpm) — **off by default** |
 | secrets | passwords/keys encrypted in git with sops-nix — **off by default** |
 | osint | security / OSINT toolkit — **off by default** |
+| beef | BeEF (Browser Exploitation Framework) in a container, with `beef share` to put the hook on a public `https://…ts.net` link — **off by default; authorised testing only** |
+
+## BeEF (`beef` module)
+
+> **Authorised testing only.** A hooked browser runs your commands. Only point it at browsers you own or have **written permission** to test (your lab, a CTF, a paid engagement). You are responsible for how you use it.
+
+Off by default. `mod on beef`, rebuild, then it's one command:
+
+| | |
+|---|---|
+| `beef start` / `stop` | run BeEF in a container (off at boot); prints the panel, hook and a demo page |
+| `beef` | status + the hook URLs |
+| `beef passwd` | set the admin panel password (do this before sharing) |
+| `beef hook` | the hook URL + a ready-to-paste `<script>` tag |
+| `beef share` | put the hook on a public **`https://<host>.<tailnet>.ts.net`** link (Tailscale Funnel) so a target on any network can reach it |
+| `beef unshare` | take the public link down |
+
+It listens only on this machine and your tailnet — the firewall never opens port 3000. `beef share` is the one way out, it needs Funnel allowed for the machine in your tailnet's access controls, and it **refuses until you've set a real admin password** (the share reaches the login-protected panel too). The image is `settings.beef.image` (`beefproject/beef`, or `parrotsec/beef` for a fresher build). Config and password live in `/var/lib/beef`, never in git or the Nix store. Also under menu → Security.
 
 ## Commands
 
