@@ -173,7 +173,7 @@ Off by default. `mod on beef`, rebuild, then it's one command:
 | `beef share` | put the hook on a public **`https://<host>.<tailnet>.ts.net`** link (Tailscale Funnel) so a target on any network can reach it |
 | `beef unshare` | take the public link down |
 
-It listens only on this machine and your tailnet — the firewall never opens port 3000. `beef share` is the one way out, it needs Funnel allowed for the machine in your tailnet's access controls, and it **refuses until you've set a real admin password** (the share reaches the login-protected panel too). The image is `settings.beef.image` (`beefproject/beef`, or `parrotsec/beef` for a fresher build). Config and password live in `/var/lib/beef`, never in git or the Nix store. Also under menu → Security.
+It listens only on this machine and your tailnet — the firewall never opens port 3000. `beef share` is the one way out, it needs Funnel allowed for the machine in your tailnet's access controls, and it **refuses until you've set a real admin password** (the share reaches the login-protected panel too). The image is `settings.beef.image` (`beefproject/beef`, or `parrotsec/beef` for a fresher build). Config and password live in `~/.local/state/beef` (so `beef` needs no sudo), never in git or the Nix store. Also under menu → Security.
 
 ## Commands
 

@@ -19,7 +19,11 @@
 #   secret      the admin password        public      the shared domain, if any
 
 set -euo pipefail
-DIR=/var/lib/beef
+# In your home, so beef never needs sudo (you're in the docker group). The dir
+# is yours and private (0700); the config inside is world-readable so the
+# container's non-root beef user can read the bind-mount — the 0700 dir still
+# keeps other people on the box out.
+DIR="${BEEF_STATE:-${XDG_STATE_HOME:-$HOME/.local/state}/beef}"
 IMAGE="${BEEF_IMAGE:-beefproject/beef:latest}"
 CFG_IN_IMAGE="${BEEF_CONFIG_PATH:-/beef/config.yaml}"
 PANEL="http://127.0.0.1:3000/ui/panel"
@@ -70,7 +74,7 @@ write_config() {
     echo "        driver: \"sqlite\""
     echo "        db_file: \"/beef/beef.db\""
   } > "$DIR/config.yaml"
-  chmod 600 "$DIR/config.yaml"
+  chmod 644 "$DIR/config.yaml"   # the container's beef user reads it; the 0700 dir hides it from others
 }
 
 hooks() {

@@ -16,7 +16,8 @@
 #                                    link (Tailscale Funnel) and take it down
 #
 # The admin panel is http://127.0.0.1:3000/ui/panel (user "beef"). The config
-# and password live in /var/lib/beef, never in git or the Nix store.
+# and password live in ~/.local/state/beef (so beef never needs sudo — you're
+# in the docker group), never in git or the Nix store.
 #
 # "Forward a link to a domain": `beef share` uses Tailscale Funnel to expose
 # the hook on your own https://<host>.<tailnet>.ts.net domain, and sets BeEF's
@@ -58,7 +59,6 @@ in
     { label = "Open BeEF panel"; needs = "beef"; run = "http://127.0.0.1:3000/ui/panel"; mode = "url"; }
   ];
 
-  # /var/lib/beef holds the config and the admin password. Yours to write
-  # (the beef command) without sudo; the container (root) only reads it.
-  systemd.tmpfiles.rules = [ "d /var/lib/beef 0700 ${s.username} ${s.username} -" ];
+  # State (config + admin password) lives in the user's ~/.local/state/beef, so
+  # `beef` needs no sudo and nothing can create it root-owned. No tmpfiles here.
 }
