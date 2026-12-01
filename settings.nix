@@ -71,12 +71,19 @@ let
     # Set up once with `vpn add <wireguard-config.conf>` (Proton: account →
     # Downloads → WireGuard configuration).
     vpn = {
-      auto = false;            # true: on after every boot. false: off until `vpn on`
+      auto = false;            # true: a fresh install starts on level Private (VPN) instead of Open
       giveUpSeconds = 10;      # nothing through the VPN this long → off on that network
       retryBlockedHours = 12;  # then try that network again after this long (or `vpn retry`)
-      # Per-app levels (the `via` command; menu → Network & privacy → Levels):
-      clearApps = [ ];         # always outside the VPN, e.g. [ "steam" ] (big downloads)
-      torApps = [ ];           # always through Tor, e.g. [ "chromium" ]
+    };
+
+    # ── Tunnel levels (`tunnel`): where each kind of traffic goes, per level ──
+    # Edit the levels in the `tunnel` screen (they're kept in
+    # /var/lib/vpn-auto/levels.json); here only which apps are which kind.
+    tunnels = {
+      # classes.browser = [ "brave" "chromium" "firefox" "librewolf" ];
+      # classes.chat    = [ "discord" "vesktop" "slack" "signal-desktop" "element-desktop" ];
+      # classes.games   = [ "steam" "prismlauncher" "lutris" "heroic" ];
+      # default = "Open";        # the level on a fresh install
     };
 
     # ── Modules ───────────────────────────────────────────────────────────────

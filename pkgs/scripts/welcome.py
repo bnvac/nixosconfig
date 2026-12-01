@@ -320,8 +320,8 @@ footer{display:flex;justify-content:space-between;gap:10px;margin-top:22px}
 </section>
 
 <section><h2><span class="n" id="n3">3</span>VPN</h2>
-<p>Optional, and off until you switch it on: menu → Network & privacy → VPN (or <code>vpn on</code>). When on it
-connects by itself and steps aside on any network where it doesn't work, so it never costs you the internet. Get a WireGuard config from
+<p>Optional. Tunnel levels decide what uses it (menu → Network & privacy → Tunnel levels, or <code>tunnel</code>); level 1 Private
+sends your apps through it. It connects by itself and steps aside on any network where it doesn't work, so it never costs you the internet. Get a WireGuard config from
 your VPN account (Proton: account → Downloads → WireGuard configuration), then drop the file here.</p>
 <div class="drop" id="drop">Drop the <b>.conf</b> file here, or <a href="#" id="pick" style="color:var(--acc)">choose it</a>
 <input type="file" id="file" accept=".conf" hidden></div>
