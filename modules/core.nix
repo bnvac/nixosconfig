@@ -797,7 +797,7 @@ in
   # there strips an app out of every module — `debloat` shows what's big and
   # `debloat remove <name>` adds to that list.
   environment.systemPackages = with pkgs; [
-    mod modtui nixup netfix nix2-pull rebuild update-mine debloat nix2 nix2-setup git curl wget htop jq zoxide starship
+    mod modtui nixup netfix menu-tui nix2-pull rebuild update-mine debloat nix2 nix2-setup git curl wget htop jq zoxide starship
   ] ++ lib.filter (p: !(lib.elem (lib.getName p) removed)) config.my.packages;
   my.packages = with pkgs; [
     fastfetch-id neofetch fzf ripgrep fd bat eza tree unzip zip psmisc usbutils pciutils

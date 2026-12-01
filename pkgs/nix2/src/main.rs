@@ -22,7 +22,8 @@ use std::process::{Command, ExitCode};
 const HELP: &str = "\
 menu — this system's tools
 
-  menu                       the menu (also Super+Alt+Space)
+  menu                       every function, in folders: full screen in a
+                             terminal, a pop-up from Super+Alt+Space
   menu \"Network & privacy\"   the menu, opened at that folder
   menu update                pull the newest system and rebuild
   menu setup [set KEY VAL]   this machine's settings (settings.local.nix)

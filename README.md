@@ -111,9 +111,11 @@ work, so a "keyboard" stick that types commands is kept out. You're told after u
 
 ## One command: `menu`
 
-`menu` opens the menu (also **Super+Alt+Space**). `menu update` pulls the newest system and rebuilds,
-`menu setup` changes this machine's settings, `menu doctor` checks everything, `menu displays`,
-`menu rollback`, `menu new`… `menu help` lists them. (`nixup` and `nix2` still work.)
+You don't need to remember commands. Type **`menu`** in a terminal: every function of the system, in
+folders, full screen. Arrows (or j/k) to move, Enter to open or run, Esc to go back, `/` to search
+everything. Switches show **● on / ○ off** and flip with Enter, and the bottom line shows the command
+behind whatever's selected, if you ever want to type it yourself. **Super+Alt+Space** opens the same
+menu as a pop-up. (`menu update`, `menu doctor`… still work as shortcuts; `menu help` lists them.)
 
 ## Modules
 

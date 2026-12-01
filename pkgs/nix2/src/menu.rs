@@ -25,6 +25,7 @@ use crate::util::{config_dir, dmenu, extend_path, ok, output, state_dir, which, 
 use std::collections::HashSet;
 use std::env;
 use std::fs;
+use std::io::IsTerminal;
 use std::os::unix::process::CommandExt;
 use std::process::Command;
 
@@ -96,6 +97,21 @@ pub fn parse_tsv(text: &str) -> Vec<(&str, &str, &str, &str)> {
 
 pub fn run(args: &[String]) -> i32 {
     extend_path();
+    // `menu --gui`: the pop-up even from a terminal. `menu --list`: every
+    // entry as text (the terminal menu, menu-tui, reads it). Otherwise, typed
+    // in a terminal: the terminal menu; from a key or the bar: the pop-up.
+    let gui = args.first().is_some_and(|a| a == "--gui");
+    let args = if gui { &args[1..] } else { args };
+    let list = args.first().is_some_and(|a| a == "--list");
+    if !gui
+        && !list
+        && std::io::stdin().is_terminal()
+        && std::io::stdout().is_terminal()
+        && which("menu-tui").is_some()
+    {
+        let err = Command::new("menu-tui").args(args).exec();
+        eprintln!("menu: couldn't start the terminal menu: {err}");
+    }
     let sysmenu = env::var("NIXMENU_FILE").unwrap_or_else(|_| "/etc/nixmenu/menu.tsv".into());
     let usermenu = config_dir().join("nixmenu/menu");
     if !usermenu.exists() {
@@ -216,6 +232,14 @@ pub fn run(args: &[String]) -> i32 {
         if !order_top.contains(&c) && menu.entries.iter().any(|e| top_of(&e.cat) == c) {
             order_top.push(c);
         }
+    }
+
+    if list {
+        println!("#order\t{}", order_top.join("\t"));
+        for e in &menu.entries {
+            println!("{}\t{}\t{}\t{}", e.cat, e.label, e.mode, e.run);
+        }
+        return 0;
     }
 
     let mut path = args.first().cloned().unwrap_or_default();
