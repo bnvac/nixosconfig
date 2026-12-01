@@ -428,6 +428,8 @@ in
       meta.mainProgram = "rice";
     };
   offtimer        = sh "offtimer" (with final; [ systemd coreutils gnused gawk libnotify larbs-dmenu ]) ./scripts/offtimer.sh;
+  # The menu, full screen in a terminal (what `menu` opens when typed there).
+  menu-tui        = py "menu-tui" ./scripts/menu-tui.py;
   netfix          = sh "netfix" (with final; [ networkmanager curl util-linux glibc.bin coreutils gnugrep systemd tailscale ]) ./scripts/netfix.sh;
   backup          = sh "backup" (with final; [ restic coreutils util-linux libnotify curl git jq ]) ./scripts/backup.sh;
   # fastfetch (also as `neofetch`) with MooreOS's own layout (pkgs/fastfetch/
