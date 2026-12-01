@@ -45,36 +45,33 @@ secret() {
   cat "$DIR/secret"
 }
 
-# config.yaml for the container. When shared, http.public is the ts.net domain,
-# so the hook.js BeEF generates points at the public https link. The admin UI
-# is only reachable from localhost by source IP; over a share it rides the same
-# port, so it stays password-locked and we warn about it.
+# config.yaml for the container. We start from the image's OWN default config
+# (so the database and everything else stay exactly as that image expects, and
+# the first-run migration works) and change only what we need: the admin
+# password, and — when shared — http.public, so the hook.js BeEF hands out
+# points at the public https link. The admin UI stays locked to localhost by
+# source IP; over a share it rides the same port, password-locked (we warn).
 write_config() {
-  local pub="$1" pw; pw=$(secret)
-  { echo "beef:"
-    echo "    version: '0.5.4.0'"
-    echo "    debug: false"
-    echo "    crypto_default_value_length: 80"
-    echo "    restrictions:"
-    echo "        permitted_hooking_subnet: [\"0.0.0.0/0\", \"::/0\"]"
-    echo "        permitted_ui_subnet: [\"127.0.0.1/32\", \"::1/128\"]"
-    echo "    http:"
-    echo "        host: \"0.0.0.0\""
-    echo "        port: \"3000\""
-    if [ -n "$pub" ]; then
-      echo "        public: \"$pub\""
-      echo "        public_port: \"443\""
-      echo "        https:"
-      echo "            enable: false"   # Tailscale terminates TLS in front of us
-    fi
-    echo "    credentials:"
-    echo "        user: \"beef\""
-    echo "        passwd: \"$pw\""
-    echo "    database:"
-    echo "        driver: \"sqlite\""
-    echo "        db_file: \"/beef/beef.db\""
-  } > "$DIR/config.yaml"
-  chmod 644 "$DIR/config.yaml"   # the container's beef user reads it; the 0700 dir hides it from others
+  local pub="$1" pw cfg="$DIR/config.yaml"; pw=$(secret)
+  if ! PW="$pw" DOM="$pub" default_config > "$cfg.new" || [ ! -s "$cfg.new" ]; then
+    rm -f "$cfg.new"
+    echo "Couldn't read $IMAGE's default config at $CFG_IN_IMAGE." >&2
+    echo "If this image keeps it elsewhere, set beef.configPath in settings." >&2
+    return 1
+  fi
+  mv "$cfg.new" "$cfg"
+  chmod 644 "$cfg"   # the container's beef user reads it; the 0700 dir hides it from others
+}
+# Pull the image's shipped config to stdout and patch it in place.
+default_config() {
+  local tmp; tmp=$(mktemp)
+  docker run --rm --entrypoint cat "$IMAGE" "$CFG_IN_IMAGE" > "$tmp" 2>/dev/null || { rm -f "$tmp"; return 1; }
+  [ -s "$tmp" ] || { rm -f "$tmp"; return 1; }
+  yq -i '.beef.credentials.passwd = strenv(PW)' "$tmp"
+  if [ -n "${DOM:-}" ]; then
+    yq -i '.beef.http.public = strenv(DOM) | .beef.http.public_port = "443" | .beef.http.https.enable = false' "$tmp"
+  fi
+  cat "$tmp"; rm -f "$tmp"
 }
 
 hooks() {
@@ -91,14 +88,20 @@ start() {
     echo "Pulling $IMAGE (first time only)…"
     docker pull "$IMAGE" || { echo "Couldn't pull $IMAGE. Set a different one with beef.image in settings"; echo "(e.g. \"parrotsec/beef\"), rebuild, and try again."; exit 1; }
   fi
-  write_config "$(pubhost)"
+  write_config "$(pubhost)" || exit 1
   docker rm -f beef >/dev/null 2>&1 || true
-  # Host networking: binds 127.0.0.1/tailnet:3000. The firewall keeps 3000 off
-  # the LAN and the internet; `beef share` is the only way out.
+  # Host networking: binds on localhost (the image default); the firewall keeps
+  # 3000 off the LAN and the internet, and `beef share` is the only way out.
   docker run -d --name beef --network host --restart no \
     -v "$DIR/config.yaml:$CFG_IN_IMAGE:ro" "$IMAGE" >/dev/null
-  echo "Starting… (a few seconds)"; sleep 4
-  running || { echo "It didn't stay up. Logs:"; docker logs --tail 20 beef 2>&1 || true; exit 1; }
+  echo "Starting… (a few seconds)"; sleep 5
+  if ! running; then
+    echo "It didn't stay up. The error:"
+    docker logs beef 2>&1 | grep -iE "fatal|error|exception|cannot|unable|denied|no such|refused" | grep -v "^\s" | head -5 || true
+    echo "--- last of the log ---"
+    docker logs beef 2>&1 | tail -15 || true
+    exit 1
+  fi
   status
 }
 
