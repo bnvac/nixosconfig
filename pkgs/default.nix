@@ -200,6 +200,7 @@ in
   # Status bar: privacy at a glance. Click opens that menu folder; right-click
   # says what the icons mean. 🔒 VPN connected · 🔓 VPN set up but off (or
   # this network blocks it) · 🧅 everything through Tor · 🔗 Tailscale up.
+  # L0, L1… is the tunnel level (middle-click: the next one).
   # `pkill -RTMIN+13 dwmblocks` refreshes it at once (vpn does that).
   sb-privacy = final.writeShellApplication {
     name = "sb-privacy";
@@ -207,11 +208,13 @@ in
     text = ''
       case "''${BLOCK_BUTTON:-}" in
         1) setsid -f menu "Network & privacy" >/dev/null 2>&1 ;;
-        3) notify-send "Status bar" "🔒 VPN on · 🔓 VPN off here · 🧅 Tor for everything · 🔗 Tailscale connected. Click: Network & privacy." ;;
+        2) command -v tunnel >/dev/null && notify-send -a Tunnel "Tunnel level" "$(tunnel next)" ;;
+        3) notify-send "Status bar" "L0, L1… tunnel level (middle-click: next) · 🔒 VPN on · 🔓 VPN off here · 🧅 Tor for everything · 🔗 Tailscale connected. Click: Network & privacy." ;;
       esac
       out=""
-      if nmcli -t -f NAME connection show --active 2>/dev/null | grep -qx moore-vpn; then out="🔒"
-      elif nmcli -g connection.uuid connection show id moore-vpn >/dev/null 2>&1; then out="🔓"; fi
+      if command -v tunnel >/dev/null; then out="$(tunnel short 2>/dev/null || true)"; fi
+      if nmcli -t -f NAME connection show --active 2>/dev/null | grep -qx moore-vpn; then out="''${out:+$out }🔒"
+      elif nmcli -g connection.uuid connection show id moore-vpn >/dev/null 2>&1; then out="''${out:+$out }🔓"; fi
       if systemctl is-active --quiet tor-transparent 2>/dev/null; then out="$out🧅"; fi
       if tailscale status --json 2>/dev/null | jq -e '.BackendState == "Running"' >/dev/null 2>&1; then
         out="''${out:+$out }🔗"

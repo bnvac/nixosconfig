@@ -98,13 +98,23 @@ config, set up backups, and (on a new computer) bring your files over from anoth
 Menu → System → Welcome / setup opens it again. The boot menu, the load screen and the login screen
 (a tumbling ASCII dodecahedron, monochrome) come from `branding/`.
 
-## Security levels: VPN, normal, Tor, per app
+## Tunnel levels: what traffic goes where
 
-With the VPN on (`vpn on`), your apps go through it while the system itself and package downloads keep
-your normal connection, so updates never depend on the VPN (`vpn split off` sends everything through it).
-Per app: `via tor APP` (its own Tor), `via clear APP` (outside the VPN), `via vpn APP`. Make it permanent
-with `vpn.clearApps = [ "steam" ];` / `vpn.torApps = [ … ];`. On a network that always blocks VPNs:
-`vpn never` (and `vpn allow` to undo). All of it as switches: menu → Network & privacy → Levels.
+A level says where each kind of traffic goes: normal connection, VPN, Tor, or blocked.
+
+|                  | 0 Open | 1 Private | 2 Paranoid |
+|------------------|--------|-----------|------------|
+| System & updates | normal | normal    | VPN        |
+| Browser          | normal | VPN       | Tor        |
+| Chat             | normal | VPN       | VPN        |
+| Games            | normal | normal    | blocked    |
+| Everything else  | normal | VPN       | VPN        |
+
+`tunnel` opens the levels screen: change any cell, add levels, pick the active one. `tunnel use 1`,
+`tunnel next` (or middle-click the `L1` in the status bar) switch the whole machine. Which apps count as
+Browser / Chat / Games: `tunnels.classes` in settings. The VPN connects only while the level uses it,
+and on a network that blocks VPNs that traffic takes the normal connection, so you never lose the
+internet (`vpn never` on a network that always blocks it). One app by hand: `via tor|clear APP`.
 
 **USB lock** (laptops; `usbLock`): while the screen is locked, only USB devices the machine already knows
 work, so a "keyboard" stick that types commands is kept out. You're told after unlocking.

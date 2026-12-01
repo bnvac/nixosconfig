@@ -1,55 +1,62 @@
-# A VPN that's OFF unless you switch it on, and then never costs you the
-# internet: it steps aside on any network where it doesn't work.
+# Tunnel levels, and a VPN that never costs you the internet.
 #
-#   vpn add ~/Downloads/proton.conf   once: a WireGuard config (Proton: account
-#                                     page → Downloads → WireGuard configuration)
-#   vpn on         switch it on (from then on it connects by itself, on every
-#                  network, and retries the ones it gave up on)
-#   vpn off        switch it off (stays off, also after a reboot)
-#   vpn            what's going on (on/off, this network, your public IP)
+# A level says where each kind of traffic goes:
+#
+#                      0 Open    1 Private   2 Paranoid     (the defaults; yours to change)
+#   System & updates   normal    normal      VPN
+#   Browser            normal    VPN         Tor
+#   Chat               normal    VPN         VPN
+#   Games              normal    normal      blocked
+#   Everything else    normal    VPN         VPN
+#
+#   tunnel             the levels screen: see and change every level, pick the active one
+#   tunnel use 1       switch the whole machine to level 1 (or by name: tunnel use private)
+#   tunnel next        the next level (or middle-click the level in the status bar)
+#   tunnel status      the active level
+#   tunnel pick        choose one from a pop-up list
+# Also: menu → Network & privacy. The status bar shows the level (L0, L1…).
+#
+# Which apps are Browser / Chat / Games: settings tunnels.classes. Those apps
+# start in their kind's group whatever the level, so switching levels moves
+# them at once. "Tor" starts the app inside its own Tor (oniux: leak-proof),
+# so it applies to apps started after the switch. Everything else can't use Tor
+# (name lookups go through a shared system helper and would leak).
+#
+# The VPN (one WireGuard config):
+#   vpn add ~/Downloads/proton.conf   once (Proton: account → Downloads → WireGuard configuration)
+#   vpn            what's going on (level, this network, your public IP)
+#   vpn on / off   shortcuts: the first level that uses the VPN / the first that doesn't
 #   vpn retry      try again on networks it gave up on
 #   vpn never      never use it on THIS network (school/work Wi-Fi that blocks it)
 #   vpn allow      use it on this network again
-#   vpn split on|off   system + updates skip the VPN (on, the default) or not
+#   via clear|tor|vpn APP   start one app outside the VPN / through Tor / normally
 #
-# Levels, per app (the `via` command):
-#   via APP              however it's set (below), else normally
-#   via vpn APP          through the VPN (when it's on)
-#   via clear APP        outside the VPN, on your normal connection
-#   via tor APP          through Tor (its own Tor, leak-proof: oniux)
-# settings: vpn.clearApps = [ "steam" ]; vpn.torApps = [ "…" ]; make those
-# apps always start that way (menu → Network & privacy → Per-app rules
-# switches all of them off/on at once).
+# The VPN connects only while the active level sends something through it.
+# "VPN" never means "no internet": on a network where it doesn't work, VPN
+# traffic simply takes your normal connection (only "blocked" blocks).
 #
-# With the VPN on, only your apps use it: the system itself (root) and Nix
-# builds and downloads (packages, updates) keep your normal connection, so
-# updates never depend on the VPN. `vpn split off` puts everything through it.
-#
-# Plain Wi-Fi always works without it: nothing here runs until `vpn on`
-# (settings vpn.auto = true makes "on" the default after every boot).
-#
-# How it behaves when on (vpn-auto, a small root service):
-#   - Whenever you're on a network, the VPN connects.
+# How it behaves (vpn-auto, a small root service):
+#   - Whenever you're on a network and the level wants it, the VPN connects.
 #   - If nothing gets through it for 10 seconds (settings vpn.giveUpSeconds), it
 #     disconnects and checks the network on its own:
 #       · the internet works without it → this network blocks VPNs (school,
 #         work, some cafés): it stays off on THIS network (for 12 hours, or
-#         until `vpn retry`) and you get a notification. Other networks still
-#         get the VPN.
+#         until `vpn retry`) and you get a notification.
 #       · no internet at all (Wi-Fi gone, or a login page) → it waits, and
 #         tries again as soon as the internet is back.
-#   - `tormode on`, or another VPN you connected yourself (the Proton app):
-#     it stands aside.
+#   - `tormode on`, or another VPN you connected yourself: it stands aside.
 #
 # Works together with Tailscale: Tailscale's routing rules come before the
-# VPN's, so your tailnet (home server, sync, DeviceLink) goes straight to your
-# devices and Tailscale's own connections use the real network; everything
-# else goes through the VPN. No kill switch on purpose: a network that blocks
-# VPNs would otherwise leave you with no internet at all.
+# VPN's, so your tailnet goes straight to your devices. No kill switch on
+# purpose: a network that blocks VPNs would otherwise leave you with no internet.
+#
+# How the routing works: the VPN marks its own packets (51820) so they skip
+# it; the nftables table `tunnels` gives that same mark to traffic that
+# should go "normal" (root, Nix's builders, and each kind of app by its
+# group), and rejects "blocked" traffic. Unmarked traffic takes the VPN.
 #
 # The config's private key is stored by NetworkManager (root-only), not in
-# git or the Nix store. The Proton app (privacy module) still works, but use
-# one or the other: its kill switch blocks Tailscale.
+# git or the Nix store.
 { pkgs, lib, ... }:
 let
   s = import ../settings.nix;
@@ -64,14 +71,39 @@ let
   probe = "http://1.1.1.1/cdn-cgi/trace";
   probeByName = "https://one.one.one.one/cdn-cgi/trace";
   # The VPN's own mark (and routing table): traffic carrying it skips the
-  # VPN. Fixed, so the split rules below can use it.
+  # VPN. Fixed, so the tunnel rules can use it.
   fwmark = "51820";
-  clearApps = v.clearApps or [ ];
-  torApps = v.torApps or [ ];
+  tn = s.tunnels or { };
+  classes = {
+    browser = [ "brave" "chromium" "firefox" "librewolf" ];
+    chat = [ "discord" "vesktop" "slack" "signal-desktop" "element-desktop" ];
+    games = [ "steam" "prismlauncher" "lutris" "heroic" ];
+  } // (tn.classes or { });
+  lvl = name: system: browser: chat: games: other: { inherit name system browser chat games other; };
+  levels = tn.levels or [
+    (lvl "Open"     "clear" "clear" "clear" "clear" "clear")
+    (lvl "Private"  "clear" "vpn"   "vpn"   "clear" "vpn")
+    (lvl "Paranoid" "vpn"   "tor"   "vpn"   "block" "vpn")
+  ];
+  # The level after a fresh install (later, the one you picked is kept).
+  firstLevel = tn.default or (if v.auto or false then "Private" else "Open");
+  defaults = pkgs.writeText "tunnel-levels.json" (builtins.toJSON { active = firstLevel; inherit levels; });
+
+  tunnel = pkgs.writeScriptBin "tunnel" ("#!${pkgs.python3}/bin/python3 -I\n" + builtins.readFile ../pkgs/scripts/tunnel.py);
+  # tunnel, with its defaults and the tools it calls
+  tunnelCmd = pkgs.symlinkJoin {
+    name = "tunnel";
+    paths = [ tunnel ];
+    nativeBuildInputs = [ pkgs.makeWrapper ];
+    postBuild = ''
+      wrapProgram $out/bin/tunnel --set TUNNEL_DEFAULTS ${defaults} \
+        --prefix PATH : ${lib.makeBinPath (with pkgs; [ networkmanager procps systemd oniux dmenu libnotify ])}
+    '';
+  };
 
   vpn = pkgs.writeShellApplication {
     name = "vpn";
-    runtimeInputs = with pkgs; [ networkmanager curl coreutils gnugrep systemd procps ];
+    runtimeInputs = with pkgs; [ networkmanager curl coreutils gnugrep gnused systemd procps tunnelCmd ];
     text = ''
       have() { nmcli -g connection.uuid connection show id ${id} >/dev/null 2>&1; }
       net() { nmcli -t -f UUID,TYPE,STATE connection show --active \
@@ -95,14 +127,13 @@ let
           echo "The config holds your private key: you can delete $f now (it's stored safely)."
           ;;
         on)
-          touch ${state}/on; rm -f ${state}/paused ${state}/blocked/* 2>/dev/null || true
-          pkill -RTMIN+13 dwmblocks 2>/dev/null || true
-          echo "Automatic: connects within a few seconds (blocked networks get another try)." ;;
+          rm -f ${state}/blocked/* 2>/dev/null || true
+          tunnel use-vpn
+          echo "The VPN connects within a few seconds (blocked networks get another try)." ;;
         off)
-          rm -f ${state}/on
-          nmcli connection down id ${id} >/dev/null 2>&1 || true
-          pkill -RTMIN+13 dwmblocks 2>/dev/null || true
-          echo "Off. Your normal connection is used; vpn on switches it back on." ;;
+          tunnel use-novpn
+          tunnel needs-vpn || nmcli connection down id ${id} >/dev/null 2>&1 || true
+          echo "Your normal connection is used. (vpn on, or: tunnel)" ;;
         retry)
           rm -f ${state}/blocked/* 2>/dev/null || true
           echo "Trying the VPN again on every network (except ones set to never)." ;;
@@ -117,18 +148,13 @@ let
           echo "The VPN may connect on $(nmcli -g connection.id connection show "$n") again." ;;
         is-never)
           n=$(net); [ -n "$n" ] && [ -e "${state}/never/$n" ] ;;
-        split)
-          case "''${2:-}" in
-            on) rm -f ${state}/no-split; echo "System and updates skip the VPN (your apps use it)." ;;
-            off) touch ${state}/no-split; echo "Everything goes through the VPN, updates too." ;;
-            *) if [ -e ${state}/no-split ]; then echo "split: off (everything through the VPN)"; else echo "split: on (system + updates skip the VPN)"; fi ;;
-          esac ;;
         status)
           if ! have; then
             echo "No VPN set up yet: download a WireGuard config (Proton: account → Downloads →"
             echo "WireGuard configuration), then: vpn add ~/Downloads/<file>.conf"; exit 0
           fi
-          if [ -e ${state}/on ]; then echo "Mode:      on (connects by itself; vpn off)"; else echo "Mode:      off (vpn on)"; fi
+          tunnel status | head -1 | sed 's/^/Tunnel:    /'
+          if tunnel needs-vpn; then echo "           uses the VPN (it connects by itself)"; else echo "           doesn't use the VPN"; fi
           if nmcli -t -f NAME connection show --active | grep -qx ${id}; then echo "VPN:       connected"
           else echo "VPN:       not connected"; fi
           n=$(net)
@@ -138,12 +164,11 @@ let
             [ -e "${state}/blocked/$n" ] && echo "           blocks VPNs: VPN off here (vpn retry)"
             [ -e "${state}/never/$n" ] && echo "           set to never use the VPN here (vpn allow)"
           fi
-          if [ -e ${state}/no-split ]; then echo "Split:     off (everything through the VPN)"; else echo "Split:     system + updates skip the VPN"; fi
           ip=$(curl -s --max-time 5 ${probe} | grep -E '^(ip|loc)=' | tr '\n' ' ')
           echo "Public IP: ''${ip:-no internet}"
           systemctl is-active --quiet tailscaled && echo "Tailscale: $(tailscale ip -4 2>/dev/null || echo 'signed out (menu → Network & privacy → Tailscale)')"
           ;;
-        *) echo "usage: vpn [status|on|off|retry|never|allow|split on|off|add <file.conf>]"; exit 2 ;;
+        *) echo "usage: vpn [status|on|off|retry|never|allow|add <file.conf>]   (levels: tunnel)"; exit 2 ;;
       esac
     '';
   };
@@ -158,9 +183,7 @@ let
         echo "via vpn APP…     through the VPN (when it's on: vpn on)"
         echo "via clear APP…   outside the VPN, on your normal connection"
         echo "via tor APP…     through Tor (its own Tor; leak-proof)"
-        echo
-        echo "Always outside the VPN (settings vpn.clearApps): ${if clearApps == [ ] then "none" else lib.concatStringsSep ", " clearApps}"
-        echo "Always through Tor (settings vpn.torApps): ${if torApps == [ ] then "none" else lib.concatStringsSep ", " torApps}"
+        echo "(Whole kinds of traffic, per level: tunnel)"
         if vpn_up; then echo "VPN: connected"; else echo "VPN: not connected"; fi
       }
       [ $# -ge 2 ] || { usage; exit 0; }
@@ -172,68 +195,50 @@ let
         tor)
           exec oniux "$@" ;;
         vpn)
-          vpn_up || echo "via: the VPN isn't connected (vpn on), so $1 uses your normal connection." >&2
+          vpn_up || echo "via: the VPN isn't connected (the level doesn't use it), so $1 uses your normal connection." >&2
           exec "$@" ;;
         *) usage; exit 2 ;;
       esac
     '';
   };
-  # Per-app rules (settings vpn.clearApps / vpn.torApps): a same-named
-  # command, first on PATH, that starts the real one at its level, unless
-  # Per-app rules are switched off (menu, or ~/.config/via/off).
-  ruleBin = level: name: pkgs.writeShellScriptBin name ''
+  # Browser / Chat / Games apps: a same-named command, first on PATH, that
+  # starts the real one in its kind's group (and inside Tor when the level
+  # says so).
+  classBin = cls: name: pkgs.writeShellScriptBin name ''
     real=/run/current-system/sw/bin/${name}
-    [ -x "$real" ] || real=$(PATH=''${PATH#/etc/via/bin:} command -v ${name})
-    if [ -e "$HOME/.config/via/off" ]; then exec "$real" "$@"; fi
-    exec ${via}/bin/via ${level} "$real" "$@"
+    [ -x "$real" ] || real=$(PATH=''${PATH#/etc/tunnel/bin:} command -v ${name}) \
+      || { echo "${name} isn't installed" >&2; exit 127; }
+    exec ${tunnelCmd}/bin/tunnel launch ${cls} "$real" "$@"
   '';
-  rules = pkgs.symlinkJoin {
-    name = "via-rules";
-    paths = map (ruleBin "clear") clearApps ++ map (ruleBin "tor") torApps;
+  wrappers = pkgs.symlinkJoin {
+    name = "tunnel-apps";
+    paths = lib.concatLists (lib.mapAttrsToList (cls: map (classBin cls)) classes);
   };
 
   auto = pkgs.writeShellApplication {
     name = "vpn-auto";
-    runtimeInputs = with pkgs; [ networkmanager curl coreutils gnugrep util-linux libnotify systemd procps nftables getent ];
+    runtimeInputs = with pkgs; [ networkmanager curl coreutils gnugrep util-linux libnotify systemd procps nftables getent tunnelCmd ];
     text = ''
       user=${s.username}
 
-      # The split: traffic from root (the system), Nix's builders (packages)
-      # and anything you start with `via clear` gets the VPN's own mark, so it
-      # takes your normal connection. This service's own checks are left
-      # alone (they test the VPN). Reloaded when the clear-apps group appears
-      # or is re-made (the rule pins that group's cgroup).
-      split_state=""
-      split() {
-        local want="off" uid cg ino="" nixbld
-        if [ ! -e ${state}/no-split ]; then
-          uid=$(id -u "$user" 2>/dev/null || echo 1000)
-          cg="user.slice/user-$uid.slice/user@$uid.service/clearnet.slice"
-          [ -d "/sys/fs/cgroup/$cg" ] && ino=$(stat -c %i "/sys/fs/cgroup/$cg")
-          want="on:$ino"
-        fi
-        [ "$want" = "$split_state" ] && return 0
-        if [ "$want" = off ]; then
-          nft delete table inet vpnsplit 2>/dev/null || true
-        else
-          nixbld=$(getent group nixbld | cut -d: -f3 || true)
-          {
-            echo "table inet vpnsplit"
-            echo "delete table inet vpnsplit"
-            echo "table inet vpnsplit {"
-            echo "  chain out {"
-            echo "    type route hook output priority mangle; policy accept;"
-            echo "    meta mark != 0 return"
-            echo "    socket cgroupv2 level 2 \"system.slice/vpn-auto.service\" return"
-            echo "    meta skuid 0 meta mark set ${fwmark}"
-            [ -n "$nixbld" ] && echo "    meta skgid $nixbld meta mark set ${fwmark}"
-            [ -n "$ino" ] && echo "    socket cgroupv2 level 4 \"$cg\" meta mark set ${fwmark}"
-            echo "  }"
-            echo "}"
-          } | nft -f - || { echo "vpn-auto: couldn't load the split rules"; return 0; }
-        fi
-        split_state=$want
+      # The level's rules (nftables table `tunnels`, from `tunnel nft`):
+      # reloaded when the levels change, or a kind's group appears or is
+      # re-made (a rule pins its group when it's loaded).
+      rules_key=""
+      tunnels() {
+        local uid nixbld key c
+        uid=$(id -u "$user" 2>/dev/null || echo 1000)
+        key=$(stat -c %Y ${state}/levels.json 2>/dev/null || echo none)
+        for c in clearnet tunnel-browser tunnel-chat tunnel-games; do
+          key="$key:$(stat -c %i "/sys/fs/cgroup/user.slice/user-$uid.slice/user@$uid.service/$c.slice" 2>/dev/null || true)"
+        done
+        [ "$key" = "$rules_key" ] && return 0
+        nixbld=$(getent group nixbld | cut -d: -f3 || true)
+        tunnel nft "$uid" "$nixbld" | nft -f - || { echo "vpn-auto: couldn't load the tunnel rules"; return 0; }
+        rules_key=$key
+        echo "tunnel: $(tunnel status | head -1)"
       }
+      nft delete table inet vpnsplit 2>/dev/null || true     # the old split's table
       notify() {
         local uid; uid=$(id -u "$user" 2>/dev/null) || return 0
         [ -S "/run/user/$uid/bus" ] || return 0
@@ -251,7 +256,7 @@ let
       fi
       last_net="" fail_since="" waiting="" tries=0 last_ok=0 worked=0
       while sleep 3; do
-        split
+        tunnels
         vpn_uuid=$(nmcli -g connection.uuid connection show id ${id} 2>/dev/null) || { sleep 7; continue; }
         active=$(nmcli -t -f UUID,TYPE,STATE connection show --active 2>/dev/null) || continue
         net=$(grep -E ':(802-11-wireless|802-3-ethernet|gsm):activated$' <<<"$active" | head -1 | cut -d: -f1 || true)
@@ -263,8 +268,8 @@ let
         fi
         [ -n "$net" ] || continue               # no network: nothing to decide yet
 
-        # Off (the default): make sure it's really off, and nothing else.
-        if [ ! -e ${state}/on ]; then
+        # The level doesn't use the VPN: make sure it's down, and nothing else.
+        if ! tunnel needs-vpn; then
           $up && down
           continue
         fi
@@ -287,7 +292,7 @@ let
         fi
 
         if ! $up; then
-          # older profiles: give it the fixed mark the split relies on
+          # older profiles: give it the fixed mark the tunnel rules rely on
           [ "$(nmcli -g wireguard.fwmark connection show uuid "$vpn_uuid" 2>/dev/null)" = ${fwmark} ] \
             || nmcli connection modify uuid "$vpn_uuid" wireguard.fwmark ${fwmark} >/dev/null 2>&1 || true
           nmcli --wait 15 connection up uuid "$vpn_uuid" >/dev/null 2>&1 || true; bar
@@ -323,57 +328,51 @@ let
   };
 in
 {
-  my.packages = [ vpn via pkgs.oniux ];
+  my.packages = [ vpn via tunnelCmd pkgs.oniux ];
 
-  # Per-app rules come first on PATH (only the apps you listed).
-  environment.etc."via/bin".source = "${rules}/bin";
-  environment.extraInit = lib.mkIf (clearApps ++ torApps != [ ]) ''
-    case ":$PATH:" in *:/etc/via/bin:*) ;; *) export PATH="/etc/via/bin:$PATH" ;; esac
+  # Browser / Chat / Games apps come first on PATH (see classBin above).
+  environment.etc."tunnel/bin".source = "${wrappers}/bin";
+  environment.extraInit = ''
+    case ":$PATH:" in *:/etc/tunnel/bin:*) ;; *) export PATH="/etc/tunnel/bin:$PATH" ;; esac
   '';
 
-  # Keeps the "outside the VPN" group (clearnet.slice) in existence while
-  # you're logged in, so the split rules can point at it.
-  systemd.user.services.clearnet-anchor = {
-    description = "Holds the group for apps outside the VPN (via clear)";
+  # Keep each kind's group (and `via clear`'s) in existence while you're
+  # logged in, so the rules can point at them.
+  systemd.user.services = lib.listToAttrs (map (slice: lib.nameValuePair "${slice}-anchor" {
+    description = "Holds the ${slice} group for tunnel levels";
     wantedBy = [ "default.target" ];
-    serviceConfig = { Slice = "clearnet.slice"; ExecStart = "${pkgs.coreutils}/bin/sleep infinity"; };
-  };
+    serviceConfig = { Slice = "${slice}.slice"; ExecStart = "${pkgs.coreutils}/bin/sleep infinity"; };
+  }) ([ "clearnet" ] ++ map (c: "tunnel-${c}") (lib.attrNames classes)));
 
   systemd.services.vpn-auto = {
-    description = "Turn the VPN on by itself, off on networks that block it";
+    description = "Tunnel levels: the routing rules, and the VPN when the level uses it";
     wantedBy = [ "multi-user.target" ];
-    after = [ "NetworkManager.service" ];
+    after = [ "NetworkManager.service" "systemd-tmpfiles-setup.service" ];
     wants = [ "NetworkManager.service" ];
     serviceConfig = {
+      ExecStartPre = [ "${tunnelCmd}/bin/tunnel seed" ];   # first boot: the default levels
       ExecStart = "${auto}/bin/vpn-auto";
       Restart = "always";
       RestartSec = 5;
       Nice = 10;
     };
   };
-  # Your user can switch it (vpn on/off/retry) without sudo: you're in the
+  # Your user can switch levels and the VPN without sudo: you're in the
   # networkmanager group, which owns this folder.
   systemd.tmpfiles.rules = [
     "d ${state} 2775 root networkmanager -"
     "d ${state}/blocked 2775 root networkmanager -"
     "d ${state}/never 2775 root networkmanager -"
-  ] ++ lib.optionals (v.auto or false) [
-    "f ${state}/on 0664 root networkmanager -"           # settings vpn.auto = true: on after every boot
   ];
 
   my.menu."Network & privacy" = lib.mkBefore [
-    { label = "VPN"; state = "[ -e ${state}/on ]"; run = "vpn on"; off = "vpn off"; }
-    { label = "Network status (VPN, IP, Tailscale)"; run = "vpn"; mode = "term"; }
+    { label = "Tunnel levels (what goes where)"; run = "tunnel"; mode = "term"; }
+    { label = "Switch tunnel level…"; run = "tunnel pick"; }
+    { label = "Network status (level, VPN, IP, Tailscale)"; run = "vpn"; mode = "term"; }
   ];
-  my.menu."Network & privacy/Levels" = [
+  my.menu."Network & privacy/More" = [
     { label = "VPN on this network"; state = "! vpn is-never"; run = "vpn allow"; off = "vpn never"; }
-    { label = "System & updates skip the VPN"; state = "[ ! -e ${state}/no-split ]";
-      run = "vpn split on"; off = "vpn split off"; }
-    { label = "Per-app rules (vpn.clearApps / torApps)"; state = ''[ ! -e "$HOME/.config/via/off" ]'';
-      run = ''rm -f "$HOME/.config/via/off" && echo "Apps start at their set level."'';
-      off = ''mkdir -p "$HOME/.config/via" && touch "$HOME/.config/via/off" && echo "Apps start normally."''; }
     { label = "Open an app through Tor…"; run = ''a=$(dmenu_path | dmenu -p "Through Tor:") && exec via tor $a''; }
     { label = "Open an app outside the VPN…"; run = ''a=$(dmenu_path | dmenu -p "Outside the VPN:") && exec via clear $a''; }
-    { label = "Open an app through the VPN…"; run = ''a=$(dmenu_path | dmenu -p "Through the VPN:") && exec via vpn $a''; }
   ];
 }
