@@ -126,6 +126,7 @@ in
       { MODKEY|Mod1Mask,           XK_Return, spawn, {.v = (const char*[]){ TERMINAL, "-e", "tmux", "new-session", "-A", "-s", "main", NULL } } },
       { MODKEY|Mod1Mask,           XK_i,      spawn, SHCMD(TERMINAL " -e sh -c 'fastfetch; read -r _'") },
       { MODKEY|Mod1Mask,           XK_F1,     spawn, SHCMD(TERMINAL " -e sh -c 'mykeys; read -r _'") },
+      { MODKEY|Mod1Mask,           XK_Escape, spawn, {.v = (const char*[]){ "panic", NULL } } },
       ${shotKeys}
       KEYS
       substituteInPlace config.h --replace-fail 'static const Key keys[] = {' 'static const Key keys[] = {
@@ -437,6 +438,7 @@ in
   netfix          = sh "netfix" (with final; [ networkmanager curl util-linux glibc.bin coreutils gnugrep systemd tailscale ]) ./scripts/netfix.sh;
   beef            = sh "beef" (with final; [ docker coreutils gnugrep gnused tailscale jq yq-go ]) ./scripts/beef.sh;
   ghost           = sh "ghost" (with final; [ networkmanager coreutils gnugrep gawk iproute2 procps ]) ./scripts/ghost.sh;
+  panic           = sh "panic" (with final; [ coreutils procps xclip clipmenu libnotify usbguard tailscale ]) ./scripts/panic.sh;
   backup          = sh "backup" (with final; [ restic coreutils util-linux libnotify curl git jq ]) ./scripts/backup.sh;
   # fastfetch (also as `neofetch`) with MooreOS's own layout (pkgs/fastfetch/
   # config.jsonc), unless you have ~/.config/fastfetch/config.jsonc. The logo
