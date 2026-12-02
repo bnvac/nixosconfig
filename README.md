@@ -158,6 +158,8 @@ Only the essentials are on by default (desktop, apps, power, vpn, backups, camer
 | osint | security / OSINT toolkit — **off by default** |
 | beef | BeEF (Browser Exploitation Framework) in a container, with `beef share` to put the hook on a public `https://…ts.net` link — **off by default; authorised testing only** |
 | ghost | ghost mode: one toggle for a random MAC, no hostname leak, and IPv6 privacy, so you're not identifiable on the local network (`ghost on`/`off`, 👻 in the status bar) — **off by default** |
+| encrypteddns | DNS over TLS via systemd-resolved, so lookups aren't readable on the wifi/router/ISP (`settings.dns.provider`, `settings.dns.strict`) — **off by default** |
+| firejail | sandbox risky apps (seccomp + filesystem jail): `firejail APP` / `box APP` once, or `settings.firejail.apps` to always launch sandboxed — **off by default** |
 
 ## Ghost mode (`ghost` module)
 
@@ -166,6 +168,18 @@ Only the essentials are on by default (desktop, apps, power, vpn, backups, camer
 Off by default, because a random MAC can trip captive portals and MAC-whitelisted networks; plain wifi works whether it's on or off. A network you join while ghosted: run `ghost on` again so the new connection gets a random MAC too.
 
 It hides *which device* you are. To also hide *what you're doing* while hosting BeEF, serve the hook with `beef share` (Tailscale Funnel): the target connects out to your `ts.net` over HTTPS and the reply rides WireGuard, so nothing on the LAN sees a local box serving it. Ghost + `beef share` is the hidden setup.
+
+## Panic key (Super+Alt+Esc)
+
+One key to go dark, on every desktop (no module to enable). It runs, best-effort, in order: take any BeEF public link down and stop BeEF, reset Tailscale Funnel, turn `ghost on` (random MAC, hostname hidden), wipe the clipboard and its history, block new USB devices (so a plugged-in "keyboard" can't type), then lock the screen. It does **not** cut your internet, you stay connected, just hidden. Also under menu → Security → Panic. Undo after unlocking: `ghost off`, bring tunnels back as you like.
+
+## Encrypted DNS (`encrypteddns` module)
+
+DNS over TLS so your lookups aren't readable on the wifi, router, or ISP resolver. systemd-resolved becomes NetworkManager's DNS backend and talks DoT to a privacy resolver (Quad9 by default); Tailscale split-DNS still works. `settings.dns.provider` is `quad9` | `cloudflare` | `mullvad` | `adguard` (or set `settings.dns.servers` yourself). `settings.dns.strict`: `false` (default) encrypts when the resolver supports it and falls back to plaintext rather than lose DNS (safe everywhere, including captive-portal wifi); `true` forces every lookup over TLS (strongest, but a captive portal can stall until you sign in or turn it off).
+
+## Firejail (`firejail` module)
+
+Sandbox risky apps in a seccomp + filesystem jail, so a compromised browser or chat app can't read your whole home directory. `firejail APP` (or the shorter `box APP`) runs anything sandboxed once; `settings.firejail.apps = [ "discord" "vesktop" ];` makes those apps always start sandboxed (a wrapper of the same name, first on PATH). Electron chat apps sandbox cleanly; browsers have their own sandbox and are fussier, so add `brave`/`chromium` only if they still work for you. Also under menu → Security.
 
 ## BeEF (`beef` module)
 

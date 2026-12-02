@@ -540,6 +540,9 @@ in
       "Network & privacy" = [
         { label = "Wi-Fi (pick a network)"; run = "wifi"; }
       ];
+      "Security" = [
+        { label = "Panic: go dark (Super+Alt+Esc)"; run = "panic"; }
+      ];
       "Self-hosted" = lib.mapAttrsToList (name: url: { label = name; run = url; mode = "url"; })
         config.my.selfhosted;
     }
@@ -556,7 +559,7 @@ in
     timerConfig = { OnStartupSec = "1min"; OnUnitActiveSec = "30min"; };
   };
 
-  my.packages = [ dash drives pkgs.nixmenu mykeys nightlight displaysRefresh homelabDiscover pkgs.nix2-wallpapers ] ++ dashItems ++ (with pkgs; [
+  my.packages = [ dash drives pkgs.nixmenu mykeys nightlight displaysRefresh homelabDiscover pkgs.nix2-wallpapers pkgs.panic ] ++ dashItems ++ (with pkgs; [
     wallpapers wallpaper-live site-push rice xsettingsd sb-privacy sb-homelab welcome pastecheck
     (makeDesktopItem {
       name = "rice"; desktopName = "Look & feel"; exec = "rice";
