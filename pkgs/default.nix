@@ -212,6 +212,7 @@ in
         2) command -v tunnel >/dev/null && notify-send -a Tunnel "Tunnel level" "$(tunnel next)" ;;
         3) notify-send "Status bar" "L0, L1… tunnel level (middle-click: next) · 🔒 VPN on · 🔓 VPN off here · 🧅 Tor for everything · 👻 ghost mode (random MAC) · 🔗 Tailscale connected. Click: Network & privacy." ;;
       esac
+      if command -v undercover >/dev/null && undercover is-on 2>/dev/null; then printf '\n'; exit 0; fi
       out=""
       if command -v tunnel >/dev/null; then out="$(tunnel short 2>/dev/null || true)"; fi
       if nmcli -t -f NAME connection show --active 2>/dev/null | grep -qx moore-vpn; then out="''${out:+$out }🔒"
@@ -234,6 +235,7 @@ in
     in ''
       server="${server}"
       [ -n "$server" ] || exit 0
+      if command -v undercover >/dev/null && undercover is-on 2>/dev/null; then printf '\n'; exit 0; fi
       case "''${BLOCK_BUTTON:-}" in
         1) setsid -f menu "Self-hosted" >/dev/null 2>&1 ;;
         3) notify-send "Status bar" "🏠 your home server is reachable · 🏠✗ it isn't (off, or you're off Tailscale). Click: Self-hosted." ;;
@@ -439,6 +441,8 @@ in
   beef            = sh "beef" (with final; [ docker coreutils gnugrep gnused tailscale jq yq-go ]) ./scripts/beef.sh;
   ghost           = sh "ghost" (with final; [ networkmanager coreutils gnugrep gawk iproute2 procps ]) ./scripts/ghost.sh;
   panic           = sh "panic" (with final; [ coreutils procps xclip clipmenu libnotify usbguard tailscale ]) ./scripts/panic.sh;
+  undercover      = sh "undercover" (with final; [ coreutils procps gnugrep libnotify xsetroot ]) ./scripts/undercover.sh;
+  pkg             = sh "pkg" (with final; [ nix jq larbs-dmenu gnugrep gnused gawk coreutils util-linux libnotify ]) ./scripts/pkg.sh;
   backup          = sh "backup" (with final; [ restic coreutils util-linux libnotify curl git jq ]) ./scripts/backup.sh;
   # fastfetch (also as `neofetch`) with MooreOS's own layout (pkgs/fastfetch/
   # config.jsonc), unless you have ~/.config/fastfetch/config.jsonc. The logo

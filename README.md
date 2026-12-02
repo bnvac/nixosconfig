@@ -160,6 +160,7 @@ Only the essentials are on by default (desktop, apps, power, vpn, backups, camer
 | ghost | ghost mode: one toggle for a random MAC, no hostname leak, and IPv6 privacy, so you're not identifiable on the local network (`ghost on`/`off`, 👻 in the status bar) — **off by default** |
 | encrypteddns | DNS over TLS via systemd-resolved, so lookups aren't readable on the wifi/router/ISP (`settings.dns.provider`, `settings.dns.strict`) — **off by default** |
 | firejail | sandbox risky apps (seccomp + filesystem jail): `firejail APP` / `box APP` once, or `settings.firejail.apps` to always launch sandboxed — **off by default** |
+| undercover | a muted "nothing to see here" look you toggle on/off (plain theme + icons + flat desktop, privacy glyphs off the bar) — **off by default** |
 
 ## Ghost mode (`ghost` module)
 
@@ -168,6 +169,16 @@ Only the essentials are on by default (desktop, apps, power, vpn, backups, camer
 Off by default, because a random MAC can trip captive portals and MAC-whitelisted networks; plain wifi works whether it's on or off. A network you join while ghosted: run `ghost on` again so the new connection gets a random MAC too.
 
 It hides *which device* you are. To also hide *what you're doing* while hosting BeEF, serve the hook with `beef share` (Tailscale Funnel): the target connects out to your `ts.net` over HTTPS and the reply rides WireGuard, so nothing on the LAN sees a local box serving it. Ghost + `beef share` is the hidden setup.
+
+## Installing software (`pkg`)
+
+Try a package without a full rebuild. `pkg` (menu → Apps & files → "Install software") pops up a search box, you pick a package, then choose what to do:
+
+- **Install now** (`pkg add NAME`): into your user profile, instant, no sudo, no rebuild. Just for you, and it won't survive a fresh install or appear on your other machines. Good for "do I even want this".
+- **Keep on this machine** (`pkg keep NAME`): installs now *and* writes the name to `packages.local.list`, which `core.nix` reads into the system on every rebuild. Survives rebuilds; stays on this machine (the file is gitignored).
+- **Add for all my machines** (`pkg keep -g NAME`): writes to `packages.list`, tracked in git. Commit, push, and `menu update` on another machine installs it there too.
+
+`pkg search TERM` lists matches (the left column is the name to use, e.g. `ripgrep`, `python3Packages.httpie`). `pkg rm NAME` removes it from your profile and both lists. `pkg list` shows what's kept and what's installed just-for-now. The first search builds a package index (about a minute, once); `pkg refresh` rebuilds it. Names in a list that aren't real packages are skipped with a build warning, so a typo never breaks a rebuild.
 
 ## Panic key (Super+Alt+Esc)
 
@@ -180,6 +191,12 @@ DNS over TLS so your lookups aren't readable on the wifi, router, or ISP resolve
 ## Firejail (`firejail` module)
 
 Sandbox risky apps in a seccomp + filesystem jail, so a compromised browser or chat app can't read your whole home directory. `firejail APP` (or the shorter `box APP`) runs anything sandboxed once; `settings.firejail.apps = [ "discord" "vesktop" ];` makes those apps always start sandboxed (a wrapper of the same name, first on PATH). Electron chat apps sandbox cleanly; browsers have their own sandbox and are fussier, so add `brave`/`chromium` only if they still work for you. Also under menu → Security.
+
+## Undercover (`undercover` module)
+
+A muted look you can flip on and off so the screen doesn't advertise what it is at a glance. `undercover on` switches to a plain light GTK theme with plain icons, paints a flat slate desktop over your wallpaper, and drops the privacy / home-server glyphs (👻 🔗 🏠) off the status bar. `undercover off` restores the exact theme files it saved and repaints your wallpaper. Also under menu → Look (a toggle that shows its state).
+
+It's a disguise, not a different desktop: MooreOS runs bare dwm, so it can't pretend to be a Windows or macOS shell, there's no taskbar or start menu to repaint. What it does is make the screen boring, which is usually the point. Off by default; `mod on undercover`.
 
 ## BeEF (`beef` module)
 
