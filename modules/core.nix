@@ -6,6 +6,25 @@ let
   share = { serve = false; from = ""; key = ""; } // (s.shareBuilds or { });
   picked = import ../picker.nix lib;     # same module list configuration.nix imports
 
+  # Packages added with `pkg keep`: one attr path per line, '#' starts a
+  # comment. packages.list is shared (in git, for every machine); its .local
+  # sibling is this machine only (gitignored). Unknown names are skipped with a
+  # warning, so a typo never breaks the build.
+  readPkgList = f:
+    if builtins.pathExists f then
+      lib.pipe (builtins.readFile f) [
+        (lib.splitString "\n")
+        (map (l: lib.trim (builtins.head (lib.splitString "#" l))))
+        (lib.filter (l: l != ""))
+      ]
+    else [ ];
+  keptNames = lib.unique (readPkgList ../packages.list ++ readPkgList ../packages.local.list);
+  resolve = name:
+    let r = builtins.tryEval (lib.attrByPath (lib.splitString "." name) null pkgs);
+    in if r.success then r.value else null;
+  keptPkgs = lib.filter (p: p != null) (map resolve keptNames);
+  keptUnknown = lib.filter (n: resolve n == null) keptNames;
+
   # What a background job needs to rebuild the system. systemd units don't get
   # your login environment, so without NIX_PATH `nixos-rebuild` can't find the
   # NixOS channel or this config (the same set NixOS's own autoUpgrade uses).
@@ -797,13 +816,13 @@ in
   # there strips an app out of every module — `debloat` shows what's big and
   # `debloat remove <name>` adds to that list.
   environment.systemPackages = with pkgs; [
-    mod modtui nixup netfix menu-tui nix2-pull rebuild update-mine debloat nix2 nix2-setup git curl wget htop jq zoxide starship
+    mod modtui nixup netfix menu-tui nix2-pull rebuild update-mine debloat nix2 nix2-setup pkg git curl wget htop jq zoxide starship
   ] ++ lib.filter (p: !(lib.elem (lib.getName p) removed)) config.my.packages;
-  my.packages = with pkgs; [
+  my.packages = (with pkgs; [
     fastfetch-id neofetch fzf ripgrep fd bat eza tree unzip zip psmisc usbutils pciutils
     gcc gnumake                  # build tools — `debloat remove gcc-wrapper gnumake` if you never compile
     python-pip pipx uv           # Python: `pip install x` just works (see python-pip in pkgs/default.nix)
-  ];
+  ]) ++ keptPkgs;                # packages added with `pkg keep` (packages.list[.local])
   # pip/pipx put commands in ~/.local/bin; prebuilt programs (and Pythons uv
   # downloads) find the usual Linux libraries through nix-ld.
   environment.localBinInPath = true;
@@ -819,8 +838,9 @@ in
   };
   programs.nix-ld.enable = true;
   programs.nix-ld.libraries = pkgs.python-pip.wheelLibs;
-  warnings = map (n: "settings.removePackages: \"${n}\" isn't installed by any module — `debloat list` shows the names")
-    (lib.filter (n: !(lib.elem n (map lib.getName config.my.packages))) removed);
+  warnings = (map (n: "settings.removePackages: \"${n}\" isn't installed by any module — `debloat list` shows the names")
+    (lib.filter (n: !(lib.elem n (map lib.getName config.my.packages))) removed))
+    ++ (map (n: "packages.list: \"${n}\" is not a package in your nixpkgs — skipped (check it with `pkg search ${n}`, or remove it with `pkg rm ${n}`)") keptUnknown);
   environment.etc."debloat/packages".text =
     lib.concatMapStrings (p: lib.getName p + "\n") (lib.unique config.my.packages);
 
@@ -829,6 +849,9 @@ in
 
   my.menu."System" = lib.mkBefore [
     { label = "Setup / modules (TUI)"; run = "modtui"; mode = "term"; }
+  ];
+  my.menu."Apps & files" = [
+    { label = "Install software (search packages)"; run = "pkg"; mode = "term"; }
   ];
   my.menu."System/Updates" = [
     { label = "Update system (pull + rebuild)"; run = "menu update"; mode = "term"; }

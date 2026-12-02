@@ -1,0 +1,11 @@
+# Packages kept for ALL your machines (synced through git).
+#
+# One nixpkgs attribute name per line; '#' starts a comment. `pkg keep -g NAME`
+# appends here, `pkg rm NAME` removes it. core.nix reads this into
+# environment.systemPackages on every rebuild, so anything here is installed
+# the same as a module's package (and `debloat` can see it).
+#
+# This machine's own extras live in packages.local.list (not in git).
+#
+#   ripgrep
+#   python3Packages.httpie

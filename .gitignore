@@ -3,6 +3,7 @@ __pycache__/
 pkgs/pins.local.json
 pkgs/.pins.*
 /settings.local.nix
+/packages.local.list
 /hardware-configuration.nix
 /result
 pkgs/releases.local.json
