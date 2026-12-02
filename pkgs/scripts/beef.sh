@@ -153,20 +153,34 @@ case "${1:-status}" in
     echo "$dom" > "$DIR/public"
     echo "Pointing the hook at https://$dom and restarting BeEF…"
     docker rm -f beef >/dev/null 2>&1 || true; start >/dev/null
-    echo "Opening the public link (Tailscale Funnel: this needs Funnel allowed for"
-    echo "this machine in your tailnet's access controls — it'll say if it isn't)…"
-    if tailscale funnel --bg --https=443 3000 2>&1; then
+    echo "Turning on Tailscale Funnel (public HTTPS on 443 → BeEF on 3000)…"
+    ferr=$(tailscale funnel --bg --https=443 3000 2>&1) || true
+    # The authority on whether it actually came up — not the computed name, and
+    # not local DNS (MagicDNS can resolve the name to this box and fool a probe).
+    if tailscale funnel status 2>/dev/null | grep -qF "$dom"; then
       echo
       banner; echo
-      printf '\033[1m%s\033[0m\n' "Live on the internet:"
+      printf '\033[1m%s\033[0m\n' "Live on the internet (Funnel is on):"
       hooks "$dom" https
       echo
-      echo "The panel (https://$dom/ui/panel) is reachable too — login-protected."
+      echo "Panel (login-protected): https://$dom/ui/panel"
+      echo "Test it from a DIFFERENT network — a phone on cellular, not this laptop"
+      echo "(on the laptop the name may resolve to itself, not the public link)."
+      echo "First time, the HTTPS certificate can take up to a minute to go live."
       echo "Take it all down when you're done:  beef unshare"
     else
       rm -f "$DIR/public"; docker rm -f beef >/dev/null 2>&1 || true; start >/dev/null
-      echo "Funnel wouldn't start (usually: it isn't allowed for this machine yet)."
-      echo "Allow it at login.tailscale.com/admin/acls (nodeAttrs → funnel), then retry."
+      echo "Funnel didn't come up, so https://$dom won't resolve. Tailscale said:"
+      printf '%s\n' "${ferr:-(no output)}" | sed 's/^/    /'
+      echo
+      echo "Funnel needs three things on for your tailnet (one-time setup):"
+      echo "  1. MagicDNS + HTTPS certificates — admin → DNS, enable both:"
+      echo "       https://login.tailscale.com/admin/dns"
+      echo "  2. The 'funnel' node attribute for this machine — admin → Access"
+      echo "     controls, add a nodeAttrs grant for \"funnel\":"
+      echo "       https://login.tailscale.com/admin/acls"
+      echo "  3. Then run  beef share  again."
+      echo "Guide: https://tailscale.com/kb/1223/funnel"
       exit 1
     fi ;;
   unshare)
