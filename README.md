@@ -157,6 +157,15 @@ Only the essentials are on by default (desktop, apps, power, vpn, backups, camer
 | secrets | passwords/keys encrypted in git with sops-nix — **off by default** |
 | osint | security / OSINT toolkit — **off by default** |
 | beef | BeEF (Browser Exploitation Framework) in a container, with `beef share` to put the hook on a public `https://…ts.net` link — **off by default; authorised testing only** |
+| ghost | ghost mode: one toggle for a random MAC, no hostname leak, and IPv6 privacy, so you're not identifiable on the local network (`ghost on`/`off`, 👻 in the status bar) — **off by default** |
+
+## Ghost mode (`ghost` module)
+
+`ghost on` makes you hard to identify on the local network: a random MAC on every wifi/ethernet connection, your hostname no longer sent over DHCP, and IPv6 privacy addresses (so the MAC doesn't leak into the v6 address). `ghost off` restores your real MAC and normal behaviour, `ghost mac` rolls a fresh one, and 👻 shows in the status bar while it's on. All through NetworkManager, no sudo.
+
+Off by default, because a random MAC can trip captive portals and MAC-whitelisted networks; plain wifi works whether it's on or off. A network you join while ghosted: run `ghost on` again so the new connection gets a random MAC too.
+
+It hides *which device* you are. To also hide *what you're doing* while hosting BeEF, serve the hook with `beef share` (Tailscale Funnel): the target connects out to your `ts.net` over HTTPS and the reply rides WireGuard, so nothing on the LAN sees a local box serving it. Ghost + `beef share` is the hidden setup.
 
 ## BeEF (`beef` module)
 
