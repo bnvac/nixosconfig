@@ -31,10 +31,12 @@ in
   users.users.${s.username}.extraGroups = [ "docker" ];
 
   services.flatpak.enable = true;
+  # A portal for Flatpak/AppImage apps here too, but the desktop module owns the
+  # real config (it's a desktop concern) — mkDefault yields to it when both are on.
   xdg.portal = {
-    enable = true;
+    enable = lib.mkDefault true;
     extraPortals = [ pkgs.xdg-desktop-portal-gtk ];
-    config.common.default = "*";
+    config.common.default = lib.mkDefault "*";
   };
   # Flathub, from a copy of its repo file kept in this config (just its URL and
   # signing key), so adding it needs no network at boot.

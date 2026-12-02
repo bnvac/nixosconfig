@@ -234,6 +234,18 @@ let
   '';
 in
 {
+  # The desktop portal: this is what draws the file-open and Save-As dialogs
+  # for Brave/Chromium/Electron apps on a bare WM like dwm (newer Chromium asks
+  # the portal, not its own dialog). Without it, clicking "upload" or trying to
+  # download does nothing. gtk provides the FileChooser/AppChooser backends.
+  # (Lives here, not in the Docker module, so it's present whenever there's a
+  # desktop.)
+  xdg.portal = {
+    enable = true;
+    extraPortals = [ pkgs.xdg-desktop-portal-gtk ];
+    config.common.default = "gtk";
+  };
+
   services.xserver = {
     enable = true;
     xkb = { layout = kbLayout; variant = kbVariant; options = "caps:super,altwin:menu_win"; };

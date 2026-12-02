@@ -42,7 +42,9 @@ in
   virtualisation.docker.enableOnBoot = lib.mkDefault false;   # starts when you run beef, not at boot
   users.users.${s.username}.extraGroups = [ "docker" ];
 
-  my.packages = [ beefWrapped ];
+  # nmap too: the first thing you reach for before hooking anything — find the
+  # hosts and open ports on a network. (The fuller kit is the `osint` module.)
+  my.packages = [ beefWrapped pkgs.nmap ];
 
   # The panel is a local web app: it shows in the menu's Self-hosted list and
   # `dash` once BeEF is running.
