@@ -445,7 +445,7 @@ in
     mkdir -p "$out"
     magick -size 3840x2160 gradient:'#33404d-#1a222b' "$out/wallpaper.png"
   '';
-  undercover      = sh "undercover" (with final; [ coreutils procps gnugrep gnused dconf libnotify ]) ./scripts/undercover.sh;
+  undercover      = sh "undercover" (with final; [ coreutils procps gnugrep gnused dconf libnotify xwallpaper ]) ./scripts/undercover.sh;
   pkg             = sh "pkg" (with final; [ nix jq larbs-dmenu gnugrep gnused gawk coreutils util-linux libnotify ]) ./scripts/pkg.sh;
   backup          = sh "backup" (with final; [ restic coreutils util-linux libnotify curl git jq ]) ./scripts/backup.sh;
   # fastfetch (also as `neofetch`) with MooreOS's own layout (pkgs/fastfetch/

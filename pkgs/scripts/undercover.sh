@@ -33,6 +33,17 @@ reload_theme() {
   pkill -HUP xsettingsd 2>/dev/null || true
 }
 
+# Repaint the stored wallpaper (~/.local/share/bg) onto the running screen,
+# honouring the saved fit. setbg only stores the choice; this makes it show.
+paint_wallpaper() {
+  local bg="$HOME/.local/share/bg" fit
+  [ -n "${DISPLAY:-}" ] || return 0
+  have xwallpaper || return 0
+  [ -e "$bg" ] || return 0
+  fit="$(cat "$CFG/wallpapers/fit" 2>/dev/null || echo zoom)"
+  xwallpaper "--${fit:-zoom}" "$bg" 2>/dev/null || true
+}
+
 is_on() { [ -e "$MARKER" ]; }
 
 turn_on() {
@@ -65,15 +76,20 @@ turn_on() {
   fi
   reload_theme
 
-  # A plain wallpaper. It must be a real image set through setbg: drawing a
-  # flat colour on the X root doesn't survive the compositor (picom).
+  # A plain wallpaper. setbg only STORES the choice (symlinks ~/.local/share/bg);
+  # xwallpaper is what actually repaints the running screen, so we do both, the
+  # same two steps the wallpaper picker and displays-refresh use. (Drawing a
+  # flat colour on the X root instead would be hidden by the compositor, picom.)
   if [ -n "${DISPLAY:-}" ] && have setbg; then
     bgfile="$HOME/.local/share/bg"
     if [ -e "$bgfile" ]; then readlink -f "$bgfile" >"$STATE/prevbg" 2>/dev/null || true; else rm -f "$STATE/prevbg"; fi
     if systemctl --user is-active --quiet wallpaper-live.service 2>/dev/null; then
       : >"$STATE/prevlive"; systemctl --user stop wallpaper-live.service 2>/dev/null || true
     else rm -f "$STATE/prevlive"; fi
-    if [ -e "$WALL" ]; then setbg "$WALL" >/dev/null 2>&1 || true; fi
+    if [ -e "$WALL" ]; then
+      setbg "$WALL" >/dev/null 2>&1 || true
+      paint_wallpaper
+    fi
   fi
 
   : >"$MARKER"
@@ -105,10 +121,9 @@ turn_off() {
   if [ -n "${DISPLAY:-}" ]; then
     if [ -e "$STATE/prevlive" ]; then
       systemctl --user restart wallpaper-live.service 2>/dev/null || true
-    elif [ -s "$STATE/prevbg" ] && have setbg; then
-      setbg "$(cat "$STATE/prevbg")" >/dev/null 2>&1 || true
-    elif have setbg; then
-      setbg >/dev/null 2>&1 || true
+    else
+      if [ -s "$STATE/prevbg" ] && have setbg; then setbg "$(cat "$STATE/prevbg")" >/dev/null 2>&1 || true; fi
+      paint_wallpaper
     fi
     rm -f "$STATE/prevlive"
   fi
