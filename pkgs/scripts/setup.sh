@@ -257,7 +257,7 @@ migrate() {
       [ "$was" = "$now" ] || set_value "modules.$m" "$was"
     done
     local key val
-    for key in termOpacity liveSnow kernel autoUpdate channelUpdates backupRepo; do
+    for key in termOpacity kernel autoUpdate channelUpdates backupRepo; do
       val=$(git -C "$dir" show "$old^:settings.nix" | sed -nE "s/^[[:space:]]*${key}[[:space:]]*=[[:space:]]*([^;]*);.*/\1/p" | head -1)
       [ -n "$val" ] && [ "$val" != "$(sed -nE "s/^[[:space:]]*${key}[[:space:]]*=[[:space:]]*([^;]*);.*/\1/p" "$defaults" | head -1)" ] \
         && set_value "$key" "$val"

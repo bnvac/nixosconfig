@@ -53,7 +53,6 @@ let
     # Terminal opacity, 0.0–1.0 (1.0 = fully opaque). The compositor (picom)
     # applies it; a FULLSCREEN terminal (Super+f) is always forced fully opaque.
     termOpacity = "0.72";
-    liveSnow = false;          # falling snow over the wallpaper (uses CPU/RAM; `snow on` to try it)
     # Night light: warmer screen colours after sunset (`nightlight` toggles it).
     # Sunset is worked out from where you are — rough is fine (city level).
     nightLight = true;
@@ -134,7 +133,7 @@ let
     # same idea, no rebuild; its header explains the format.)
     menu = {
       order = [ ];             # e.g. [ "Self-hosted" "System" ] — listed ones go first
-      hide = [ ];              # e.g. [ "Toggle live snow" ]
+      hide = [ ];              # e.g. [ "Live wallpaper" ]
       extra = {
         # "My stuff" = [
         #   { label = "Notes";        run = "nvim ~/notes"; mode = "tty"; }
