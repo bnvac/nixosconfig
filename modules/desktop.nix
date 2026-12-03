@@ -148,16 +148,13 @@ let
   '';
 
   # After the screens changed (menu displays, a monitor plugged in): the
-  # wallpaper is set again for the new sizes, the live wallpaper gets its
-  # windows remade (one per screen), and the snow covers the new area.
+  # wallpaper is set again for the new sizes, and the live wallpaper gets its
+  # windows remade (one per screen).
   displaysRefresh = pkgs.writeShellScriptBin "displays-refresh" ''
     bg="$HOME/.local/share/bg"
     fit=$(cat "$HOME/.config/wallpapers/fit" 2>/dev/null) || fit=zoom
     [ -e "$bg" ] && ${pkgs.xwallpaper}/bin/xwallpaper "--''${fit:-zoom}" "$bg"
     systemctl --user try-restart wallpaper-live.service 2>/dev/null || true
-    if ${pkgs.procps}/bin/pgrep -f '(^|/)xsnow( |$)' >/dev/null; then
-      ${pkgs.snow}/bin/snow off; ${pkgs.snow}/bin/snow on
-    fi
     true
   '';
 
@@ -299,7 +296,6 @@ in
         fit=$(cat "$HOME/.config/wallpapers/fit" 2>/dev/null) || fit=zoom   # set in `wallpapers`
         { ${pkgs.autorandr}/bin/autorandr --change >/dev/null 2>&1
           ${pkgs.xwallpaper}/bin/xwallpaper "--''${fit:-zoom}" "$bg"; } &
-        ${lib.optionalString (s.liveSnow or false) "${pkgs.snow}/bin/snow on"}
         ${pkgs.larbs-scripts}/bin/remaps &
         ${pkgs.xset}/bin/xset s 600 600          # 10 idle minutes → xss-lock locks the screen
         # for user services that started before X (Neb's desktop actions, tab sets)
@@ -518,7 +514,6 @@ in
       "System/Look" = [
         { label = "Wallpapers (pictures + Wallpaper Engine)"; run = "wallpapers"; }
         { label = "Look & feel (themes, colours, see-through, gaps)"; run = "rice"; }
-        { label = "Live snow"; state = "pgrep -f '(^|/)xsnow( |$)'"; run = "snow on"; off = "snow off"; }
         { label = "Night light"; state = "systemctl --user is-active --quiet redshift";
           run = "systemctl --user start redshift"; off = "systemctl --user stop redshift"; }
       ];
@@ -569,7 +564,7 @@ in
       name = "wallpapers"; desktopName = "Wallpapers"; exec = "wallpapers";
       icon = "preferences-desktop-wallpaper"; categories = [ "Settings" "DesktopSettings" ];
     })
-    apps-menu tidy tidy-downloads screenshot snow lock-screen audio offtimer wifi
+    apps-menu tidy tidy-downloads screenshot lock-screen audio offtimer wifi
     larbs-st larbs-dmenu larbs-dwmblocks larbs-scripts
     xinit xrdb xprop xwininfo xset setxkbmap xbacklight xrandr slop
     xclip xdotool xcape xwallpaper picom unclutter-xfixes maim slock

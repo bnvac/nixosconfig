@@ -334,7 +334,6 @@ in
   audio           = sh "audio" (with final; [ larbs-dmenu pulseaudio jq libnotify procps gawk gnugrep gnused coreutils util-linux pavucontrol ]) ./scripts/audio.sh;
   update-mine     = sh "update-mine" (with final; [ git jq curl coreutils util-linux gnugrep gnused gawk ]) ./scripts/update-mine.sh;
   apps-menu       = sh "apps" (with final; [ larbs-dmenu gawk coreutils gnused libnotify util-linux ]) ./scripts/apps.sh;
-  snow            = sh "snow" (with final; [ xsnow procps util-linux ]) ./scripts/snow.sh;
   neb-space       = sh "neb-space" (with final; [ xdotool util-linux ]) ./scripts/neb-space.sh;
   backoffice-sync = sh "backoffice-sync" (with final; [ sqlite coreutils util-linux libnotify systemd ]) ./scripts/backoffice-sync.sh;
   desk = sh "desk" (with final; [ final.apps-menu final.lock-screen xdotool xprop jq gawk coreutils gnused
@@ -441,7 +440,12 @@ in
   beef            = sh "beef" (with final; [ docker coreutils gnugrep gnused tailscale jq yq-go ]) ./scripts/beef.sh;
   ghost           = sh "ghost" (with final; [ networkmanager coreutils gnugrep gawk iproute2 procps ]) ./scripts/ghost.sh;
   panic           = sh "panic" (with final; [ coreutils procps xclip clipmenu libnotify usbguard tailscale ]) ./scripts/panic.sh;
-  undercover      = sh "undercover" (with final; [ coreutils procps gnugrep libnotify xsetroot ]) ./scripts/undercover.sh;
+  # A plain grey wallpaper for undercover, generated at build (no image in git).
+  undercover-wallpaper = prev.runCommand "undercover-wallpaper" { nativeBuildInputs = [ prev.imagemagick ]; } ''
+    mkdir -p "$out"
+    magick -size 3840x2160 gradient:'#33404d-#1a222b' "$out/wallpaper.png"
+  '';
+  undercover      = sh "undercover" (with final; [ coreutils procps gnugrep gnused dconf libnotify ]) ./scripts/undercover.sh;
   pkg             = sh "pkg" (with final; [ nix jq larbs-dmenu gnugrep gnused gawk coreutils util-linux libnotify ]) ./scripts/pkg.sh;
   backup          = sh "backup" (with final; [ restic coreutils util-linux libnotify curl git jq ]) ./scripts/backup.sh;
   # fastfetch (also as `neofetch`) with MooreOS's own layout (pkgs/fastfetch/

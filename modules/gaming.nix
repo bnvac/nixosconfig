@@ -47,7 +47,7 @@ in
   programs.gamescope.enable = true;
   programs.gamemode.enable = true;
   # When a game starts (gamemode sets the CPU to performance itself):
-  # notifications wait, the live wallpaper freezes and the snow stops, so the
+  # notifications wait and the live wallpaper freezes, so the
   # GPU is all the game's. Everything comes back as it was when you quit.
   # Steam: add `gamemoderun %command%` to a game's launch options.
   programs.gamemode.settings.custom = {

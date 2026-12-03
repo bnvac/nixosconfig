@@ -252,15 +252,14 @@ let
       keep-or-revert prompt. Kept layouts are autorandr profiles named
       nix2-<hash of the connected monitors> (~/.config/autorandr), restored
       by services.autorandr on hotplug/resume and at login; `displays-refresh`
-      (autorandr's postswitch hook) redoes wallpaper, live wallpaper and snow.
+      (autorandr's postswitch hook) redoes wallpaper and live wallpaper.
     - `lock` (Super+Alt+l) — lock screen; also on suspend and after 10 idle min.
-    - `snow on|off|toggle` — the live falling snow over the snowy wallpaper.
     - `menu` (pkgs/nix2, one Rust binary) holds this system's own tools:
       the menu itself (`menu`, also `menu update` / `menu setup`), `menu doctor` (system check with
       a fix for every problem; a weekly user timer runs `--notify`, which
       only speaks up when something's wrong), `menu rollback` (switch to an
       earlier system generation), `menu game start|end` (gamemode hooks:
-      pause dunst, SIGSTOP the live wallpaper, stop snow — all restored on
+      pause dunst, SIGSTOP the live wallpaper — all restored on
       exit; state in $XDG_RUNTIME_DIR/nix2-game), `menu new` (project
       starter: shell.nix + .envrc + git in ~/projects) and `printer-notify`.
       `backup` writes ~/.local/state/backup/last-success for the doctor.
@@ -591,7 +590,11 @@ in
     latest = pkgs.linuxPackages_latest;
     lts = pkgs.linuxPackages;
   }.${s.kernel or "zen"} or (throw "settings.kernel should be \"zen\", \"latest\" or \"lts\"");
-  zramSwap.enable = true;                         # compressed RAM swap: no stalls under memory pressure
+  # Compressed RAM swap: no disk stalls under memory pressure. zstd gives a
+  # better compression ratio than the default lzo-rle at a tiny CPU cost, so
+  # more fits in the same slice of RAM (half of it by default).
+  zramSwap.enable = true;
+  zramSwap.algorithm = "zstd";
   # Out of memory: earlyoom only steps in when RAM *and* swap are almost gone
   # (systemd-oomd used to act on memory *pressure*, which games hit every time
   # they load or compile shaders — it could kill a game or Steam mid-load). It
@@ -646,7 +649,10 @@ in
         fi
       '';
     }; })
-    (lib.mkIf (!s.useGrub) { systemd-boot = { enable = true; configurationLimit = 10; }; })
+    (lib.mkIf (!s.useGrub) { systemd-boot = {
+      enable = true; configurationLimit = 10;
+      editor = false;   # no kernel-cmdline editing at the boot menu (that's a root shell)
+    }; })
   ];
   boot.kernelParams = [ "quiet" "udev.log_level=3" ];
   assertions = [{
@@ -960,6 +966,13 @@ in
     "net.ipv4.conf.all.rp_filter" = 2;            # loose: strict breaks WireGuard VPNs (Proton)
     "net.ipv4.conf.all.accept_redirects" = 0;
     "net.ipv6.conf.all.accept_redirects" = 0;
+    # Memory, tuned for zram (compressed RAM swap). Swapping to zram is cheap
+    # (it's RAM), so lean on it hard before evicting cached code: this keeps
+    # the desktop responsive under pressure instead of thrashing the disk.
+    "vm.swappiness" = 180;                        # zram guidance (kernel caps at 200)
+    "vm.page-cluster" = 0;                        # zram is random-access: no swap readahead
+    "vm.watermark_boost_factor" = 0;              # don't over-reclaim on fragmentation
+    "vm.watermark_scale_factor" = 125;            # start reclaiming a bit earlier, more smoothly
   };
 
   # The name the system shows (boot menu, /etc/os-release, fastfetch). The ID

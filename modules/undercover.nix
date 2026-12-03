@@ -10,6 +10,10 @@
 {
   my.packages = [ pkgs.undercover ];
 
+  # The plain wallpaper undercover switches to (real image, so the compositor
+  # shows it; a flat colour on the X root does not survive picom).
+  environment.etc."undercover/wallpaper.png".source = "${pkgs.undercover-wallpaper}/wallpaper.png";
+
   my.menu."System/Look" = [
     { label = "Undercover (plain, boring look)";
       state = "undercover is-on";

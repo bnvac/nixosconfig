@@ -1,23 +1,25 @@
 # undercover — a muted, nothing-to-see-here look you can flip on and off.
 #
-#   undercover on       plain light theme + plain icons + a flat slate desktop,
-#                       and the privacy/home-server glyphs drop off the bar
-#   undercover off      put your real look back
+#   undercover on       plain light theme + plain icons + a plain grey
+#                       wallpaper, and the privacy/home-server glyphs drop off
+#                       the bar
+#   undercover off      put your real look (theme + wallpaper) back
 #   undercover toggle   the one the menu uses
 #   undercover status   on | off
 #   undercover is-on    quiet; exit 0 if on (for scripts / the status bar)
 #
 # It is a disguise, not a different desktop: MooreOS runs bare dwm, so it can't
 # pretend to be Windows. What it does is make the screen boring at a glance —
-# no custom wallpaper, no dark "rice", no 👻/🔗/🏠 in the corner. Fully
-# reversible: `off` restores the exact theme files it saved.
+# a plain wallpaper, a light theme, no 👻/🔗/🏠 in the corner. Fully
+# reversible: `off` restores the theme files and the wallpaper it saved.
 
 STATE="${XDG_STATE_HOME:-$HOME/.local/state}/undercover"
 MARKER="$STATE/on"
 CFG="${XDG_CONFIG_HOME:-$HOME/.config}"
 GTK3="$CFG/gtk-3.0/settings.ini"
 XS="$CFG/xsettingsd/xsettingsd.conf"
-SOLID="#223042"            # muted slate, reads as a stock corporate desktop
+WALL="${UNDERCOVER_WALLPAPER:-/etc/undercover/wallpaper.png}"
+DCONF_KEYS="gtk-theme icon-theme color-scheme"
 
 have() { command -v "$1" >/dev/null 2>&1; }
 
@@ -52,10 +54,27 @@ turn_on() {
     printf '[Settings]\ngtk-theme-name=Adwaita\ngtk-icon-theme-name=Adwaita\ngtk-application-prefer-dark-theme=false\n'
     [ -n "$keep" ] && printf '%s\n' "$keep"
   } >"$GTK3"
+
+  # Apps that read dconf instead of xsettingsd (GNOME / libadwaita): save the
+  # real values, then force light.
+  if have dconf; then
+    for k in $DCONF_KEYS; do dconf read "/org/gnome/desktop/interface/$k" >"$STATE/dconf-$k" 2>/dev/null || true; done
+    dconf write /org/gnome/desktop/interface/gtk-theme "'Adwaita'"            2>/dev/null || true
+    dconf write /org/gnome/desktop/interface/icon-theme "'Adwaita'"           2>/dev/null || true
+    dconf write /org/gnome/desktop/interface/color-scheme "'prefer-light'"    2>/dev/null || true
+  fi
   reload_theme
 
-  # Flat desktop instead of the wallpaper (over the top; `off` repaints it).
-  [ -n "${DISPLAY:-}" ] && have xsetroot && xsetroot -solid "$SOLID" 2>/dev/null || true
+  # A plain wallpaper. It must be a real image set through setbg: drawing a
+  # flat colour on the X root doesn't survive the compositor (picom).
+  if [ -n "${DISPLAY:-}" ] && have setbg; then
+    bgfile="$HOME/.local/share/bg"
+    if [ -e "$bgfile" ]; then readlink -f "$bgfile" >"$STATE/prevbg" 2>/dev/null || true; else rm -f "$STATE/prevbg"; fi
+    if systemctl --user is-active --quiet wallpaper-live.service 2>/dev/null; then
+      : >"$STATE/prevlive"; systemctl --user stop wallpaper-live.service 2>/dev/null || true
+    else rm -f "$STATE/prevlive"; fi
+    if [ -e "$WALL" ]; then setbg "$WALL" >/dev/null 2>&1 || true; fi
+  fi
 
   : >"$MARKER"
   refresh_bar
@@ -72,14 +91,26 @@ turn_off() {
     elif [ -e "$b" ]; then cp -f "$b" "$f"
     fi
   done
+  if have dconf; then
+    for k in $DCONF_KEYS; do
+      v="$(cat "$STATE/dconf-$k" 2>/dev/null || true)"
+      if [ -n "$v" ]; then dconf write "/org/gnome/desktop/interface/$k" "$v" 2>/dev/null || true
+      else dconf reset "/org/gnome/desktop/interface/$k" 2>/dev/null || true; fi
+      rm -f "$STATE/dconf-$k"
+    done
+  fi
   reload_theme
 
-  # Repaint the real wallpaper (setbg re-applies ~/.local/share/bg).
+  # Put the real wallpaper back (or restart a live wallpaper that was running).
   if [ -n "${DISPLAY:-}" ]; then
-    have setbg && setbg >/dev/null 2>&1 || true
-    if [ -e "${XDG_CONFIG_HOME:-$HOME/.config}/nixmenu/wallpaper.live" ]; then
+    if [ -e "$STATE/prevlive" ]; then
       systemctl --user restart wallpaper-live.service 2>/dev/null || true
+    elif [ -s "$STATE/prevbg" ] && have setbg; then
+      setbg "$(cat "$STATE/prevbg")" >/dev/null 2>&1 || true
+    elif have setbg; then
+      setbg >/dev/null 2>&1 || true
     fi
+    rm -f "$STATE/prevlive"
   fi
 
   rm -f "$MARKER"

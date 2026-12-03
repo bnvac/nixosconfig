@@ -143,8 +143,6 @@ def live_problem():
     return last or "The live wallpaper service isn't running."
 
 
-def snow_running():
-    return quiet("pgrep", "-f", "(^|/)xsnow( |$)") == 0
 
 
 # ── a thumbnail with rounded corners ────────────────────────────────────────
@@ -241,13 +239,6 @@ class Wallpapers(Gtk.Window):
         shuffle = Gtk.Button(label="Shuffle")
         shuffle.connect("clicked", lambda _b: self.shuffle())
         row.pack_start(shuffle, False, False, 0)
-
-        row2 = Gtk.Box(spacing=10)
-        info.pack_start(row2, False, False, 0)
-        row2.pack_start(Gtk.Label(label="Falling snow"), False, False, 0)
-        snow = Gtk.Switch(active=snow_running(), valign=Gtk.Align.CENTER)
-        snow.connect("notify::active", lambda s, _p: spawn("snow", "on" if s.get_active() else "off"))
-        row2.pack_start(snow, False, False, 0)
         return hero
 
     def show_current(self):

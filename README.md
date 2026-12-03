@@ -133,7 +133,7 @@ Only the essentials are on by default (desktop, apps, power, vpn, backups, camer
 
 | module | what |
 |---|---|
-| desktop | dwm/st/dmenu/dwmblocks (based on LARBS), picom, snowy live wallpaper, lock screen, Thunar + drives, apps menu, Bluetooth, clipboard history, night light |
+| desktop | dwm/st/dmenu/dwmblocks (based on LARBS), picom, live wallpaper (Wallpaper Engine), lock screen, Thunar + drives, apps menu, Bluetooth, clipboard history, night light |
 | devtools | coding toolkit: lazygit, gh/glab/tea, delta, difftastic, direnv, just, hyperfine, CMake/Ninja/clangd/gdb/valgrind, Meld, Zeal, Qalculate; sccache/ccache + mold for fast builds; `menu new`; shared builds. `devExtras = true` adds VSCodium, Helix, Ghidra, Octave, OBS — **off by default** |
 | ee | hardware & electronics: KiCad, ngspice, PulseView/sigrok, PlatformIO, Arduino IDE, picotool, esptool/espflash, probe-rs, OpenOCD, ST-Link, dfu-util, Thonny/mpremote, QMK + Vial, FreeCAD, OpenSCAD, OrcaSlicer — and the device permissions for all of it — **off by default** |
 | apps | the lean everyday set: **Brave** (ad/tracker blocking built in, !bangs via Brave Search; wallet, Rewards, VPN, AI chat and News switched off; Proton Pass pre-installed), LibreOffice, mpv, sound and network controls |
@@ -160,7 +160,7 @@ Only the essentials are on by default (desktop, apps, power, vpn, backups, camer
 | ghost | ghost mode: one toggle for a random MAC, no hostname leak, and IPv6 privacy, so you're not identifiable on the local network (`ghost on`/`off`, 👻 in the status bar) — **off by default** |
 | encrypteddns | DNS over TLS via systemd-resolved, so lookups aren't readable on the wifi/router/ISP (`settings.dns.provider`, `settings.dns.strict`) — **off by default** |
 | firejail | sandbox risky apps (seccomp + filesystem jail): `firejail APP` / `box APP` once, or `settings.firejail.apps` to always launch sandboxed — **off by default** |
-| undercover | a muted "nothing to see here" look you toggle on/off (plain theme + icons + flat desktop, privacy glyphs off the bar) — **off by default** |
+| undercover | a muted "nothing to see here" look you toggle on/off (plain theme + icons + plain wallpaper, privacy glyphs off the bar) — **off by default** |
 
 ## Ghost mode (`ghost` module)
 
@@ -194,7 +194,7 @@ Sandbox risky apps in a seccomp + filesystem jail, so a compromised browser or c
 
 ## Undercover (`undercover` module)
 
-A muted look you can flip on and off so the screen doesn't advertise what it is at a glance. `undercover on` switches to a plain light GTK theme with plain icons, paints a flat slate desktop over your wallpaper, and drops the privacy / home-server glyphs (👻 🔗 🏠) off the status bar. `undercover off` restores the exact theme files it saved and repaints your wallpaper. Also under menu → Look (a toggle that shows its state).
+A muted look you can flip on and off so the screen doesn't advertise what it is at a glance. `undercover on` switches to a plain light GTK theme with plain icons (in xsettingsd and dconf), sets a plain grey wallpaper through `setbg`, and drops the privacy / home-server glyphs (👻 🔗 🏠) off the status bar. `undercover off` restores the exact theme files and the wallpaper it saved. Also under menu → Look (a toggle that shows its state). Enable it first with `mod on undercover` and a rebuild.
 
 It's a disguise, not a different desktop: MooreOS runs bare dwm, so it can't pretend to be a Windows or macOS shell, there's no taskbar or start menu to repaint. What it does is make the screen boring, which is usually the point. Off by default; `mod on undercover`.
 
@@ -243,9 +243,8 @@ It listens only on this machine and your tailnet — the firewall never opens po
 | `screenshot` | **Print** = whole screen, **Shift+Print** (or **Super+Alt+s**) = area / window / clipboard / text (OCR) / screen recording (video with sound, to `~/Videos/recordings`; the same menu stops it); saved to `~/Pictures/screenshots` and copied to the clipboard. Laptop whose screenshot key is really F10 (or anything else)? `menu setup set screenshotKey F10` |
 | `lock` | lock screen: just your username + password — **Super+Alt+l** (also on suspend / 10 idle min) |
 | `site-push` | publish a folder to its Neocities site — menu: Apps & files → "Publish a folder to Neocities". The site comes from the repo's `.neocities` file; only changed files upload |
-| `wallpapers` | the wallpaper picker — six built-in wallpapers (snowy night, aurora, dusk ridge, blueprint, topography, circuit board), your pictures, or live **Wallpaper Engine** ones from the Steam Workshop; fit, shuffle, snow on/off — **Super+Alt+w** |
+| `wallpapers` | the wallpaper picker — six built-in wallpapers (snowy night, aurora, dusk ridge, blueprint, topography, circuit board), your pictures, or live **Wallpaper Engine** ones from the Steam Workshop; fit and shuffle — **Super+Alt+w** |
 | `neofetch` / `fastfetch` | system summary with the MooreOS dodecahedron, spinning until you press a key, and layout (version you can roll back from, modules on); your own `~/.config/fastfetch/config.jsonc` takes over — **Super+Alt+i** |
-| `snow on\|off` | the live falling snow (never piles up) |
 | `clipmenu` | clipboard history — **Super+Alt+c**. Copied text stays pasteable after you close the window it came from. In the terminal: **select = copy, right-click = paste** (Ctrl+Shift+C/V too) |
 | `nightlight` | night light on/off for now (warmer screen after sunset; `menu setup` sets where you are from your timezone) |
 | `steam-setup` | turns on Steam Play for all games (runs at login; Steam must be closed) |
@@ -339,8 +338,7 @@ It listens only on this machine and your tailnet — the firewall never opens po
   wallpapers in the Workshop, then pick them in `wallpapers` → Wallpaper Engine.
   They play on every screen, muted, at 30 fps, and pause while a game is
   fullscreen. Picking a picture switches the live one off.
-- **Wallpaper**: a snowy night; `setbg /path/to/image.png` to change it. Live falling
-  snow is off by default (it costs CPU and RAM): `snow on`, or `liveSnow = true`.
+- **Wallpaper**: a snowy night; `setbg /path/to/image.png` to change it.
 
 ## How it's put together
 
