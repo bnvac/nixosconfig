@@ -6,6 +6,7 @@
 #   undercover off      put your real look (theme + wallpaper) back
 #   undercover toggle   the one the menu uses
 #   undercover status   on | off
+#   undercover doctor   print what it would do and why it might not (diagnose)
 #   undercover is-on    quiet; exit 0 if on (for scripts / the status bar)
 #
 # It is a disguise, not a different desktop: MooreOS runs bare dwm, so it can't
@@ -33,15 +34,17 @@ reload_theme() {
   pkill -HUP xsettingsd 2>/dev/null || true
 }
 
-# Repaint the stored wallpaper (~/.local/share/bg) onto the running screen,
-# honouring the saved fit. setbg only stores the choice; this makes it show.
-paint_wallpaper() {
-  local bg="$HOME/.local/share/bg" fit
+# Repaint a specific image onto the running screen now, honouring the saved
+# fit. This (xwallpaper) is the ONLY step that actually redraws the wallpaper;
+# setbg just records the choice for next login. So we always paint directly and
+# never depend on setbg for the visible change.
+paint() {
+  local img="$1" fit
   [ -n "${DISPLAY:-}" ] || return 0
   have xwallpaper || return 0
-  [ -e "$bg" ] || return 0
+  [ -e "$img" ] || return 0
   fit="$(cat "$CFG/wallpapers/fit" 2>/dev/null || echo zoom)"
-  xwallpaper "--${fit:-zoom}" "$bg" 2>/dev/null || true
+  xwallpaper "--${fit:-zoom}" "$img" 2>/dev/null || true
 }
 
 is_on() { [ -e "$MARKER" ]; }
@@ -76,20 +79,18 @@ turn_on() {
   fi
   reload_theme
 
-  # A plain wallpaper. setbg only STORES the choice (symlinks ~/.local/share/bg);
-  # xwallpaper is what actually repaints the running screen, so we do both, the
-  # same two steps the wallpaper picker and displays-refresh use. (Drawing a
-  # flat colour on the X root instead would be hidden by the compositor, picom.)
-  if [ -n "${DISPLAY:-}" ] && have setbg; then
-    bgfile="$HOME/.local/share/bg"
-    if [ -e "$bgfile" ]; then readlink -f "$bgfile" >"$STATE/prevbg" 2>/dev/null || true; else rm -f "$STATE/prevbg"; fi
-    if systemctl --user is-active --quiet wallpaper-live.service 2>/dev/null; then
-      : >"$STATE/prevlive"; systemctl --user stop wallpaper-live.service 2>/dev/null || true
-    else rm -f "$STATE/prevlive"; fi
-    if [ -e "$WALL" ]; then
-      setbg "$WALL" >/dev/null 2>&1 || true
-      paint_wallpaper
-    fi
+  # Plain wallpaper. Remember the current one (and a running live wallpaper) so
+  # off can restore it, then paint the neutral image directly.
+  bgfile="$HOME/.local/share/bg"
+  if [ -e "$bgfile" ]; then readlink -f "$bgfile" >"$STATE/prevbg" 2>/dev/null || true; else rm -f "$STATE/prevbg"; fi
+  if systemctl --user is-active --quiet wallpaper-live.service 2>/dev/null; then
+    : >"$STATE/prevlive"; systemctl --user stop wallpaper-live.service 2>/dev/null || true
+  else rm -f "$STATE/prevlive"; fi
+  if [ -e "$WALL" ]; then
+    if have setbg; then setbg "$WALL" >/dev/null 2>&1 || true; fi   # persist for next login
+    paint "$WALL"                                                   # show it now
+  else
+    echo "undercover: wallpaper image not found at $WALL (theme changed; wallpaper left as is)" >&2
   fi
 
   : >"$MARKER"
@@ -118,15 +119,18 @@ turn_off() {
   reload_theme
 
   # Put the real wallpaper back (or restart a live wallpaper that was running).
-  if [ -n "${DISPLAY:-}" ]; then
-    if [ -e "$STATE/prevlive" ]; then
-      systemctl --user restart wallpaper-live.service 2>/dev/null || true
+  if [ -e "$STATE/prevlive" ]; then
+    systemctl --user restart wallpaper-live.service 2>/dev/null || true
+  else
+    prev="$(cat "$STATE/prevbg" 2>/dev/null || true)"
+    if [ -n "$prev" ] && [ -e "$prev" ]; then
+      if have setbg; then setbg "$prev" >/dev/null 2>&1 || true; fi
+      paint "$prev"
     else
-      if [ -s "$STATE/prevbg" ] && have setbg; then setbg "$(cat "$STATE/prevbg")" >/dev/null 2>&1 || true; fi
-      paint_wallpaper
+      paint "$HOME/.local/share/bg"
     fi
-    rm -f "$STATE/prevlive"
   fi
+  rm -f "$STATE/prevlive"
 
   rm -f "$MARKER"
   refresh_bar
@@ -134,11 +138,36 @@ turn_off() {
   echo "undercover: off"
 }
 
+# One run that tells us what's wrong: every precondition, then an actual paint.
+doctor() {
+  yn() { if [ -e "$1" ]; then echo yes; else echo no; fi; }
+  loc() { command -v "$1" 2>/dev/null || echo "<MISSING>"; }
+  echo "undercover doctor"
+  echo "  on right now:    $(is_on && echo yes || echo no)"
+  echo "  DISPLAY:         ${DISPLAY:-<UNSET — run this inside your graphical session>}"
+  echo "  xwallpaper:      $(loc xwallpaper)   (this is what paints the wallpaper)"
+  echo "  setbg:           $(loc setbg)   (only persists it across logins)"
+  echo "  dconf:           $(loc dconf)"
+  echo "  wallpaper image: $WALL  (exists: $(yn "$WALL"))"
+  echo "  current bg ->    $(readlink -f "$HOME/.local/share/bg" 2>/dev/null || echo '<none>')"
+  echo "  fit:             $(cat "$CFG/wallpapers/fit" 2>/dev/null || echo 'zoom (default)')"
+  if pgrep -x xsettingsd >/dev/null 2>&1; then echo "  xsettingsd:      running"; else echo "  xsettingsd:      NOT running (GTK apps may not pick up the theme)"; fi
+  echo "  wallpaper-live:  $(systemctl --user is-active wallpaper-live.service 2>/dev/null || echo inactive)"
+  if [ -n "${DISPLAY:-}" ] && have xwallpaper && [ -e "$WALL" ]; then
+    echo "  -> painting the neutral wallpaper now as a test…"
+    paint "$WALL"
+    echo "     if the wallpaper did NOT just change, xwallpaper can't reach your X session"
+  else
+    echo "  -> skipped the live paint test (need DISPLAY set, xwallpaper present, and the image to exist)"
+  fi
+}
+
 case "${1:-toggle}" in
   on)           turn_on ;;
   off)          turn_off ;;
   toggle)       if is_on; then turn_off; else turn_on; fi ;;
   status)       if is_on; then echo on; else echo off; fi ;;
+  doctor)       doctor ;;
   is-on)        is_on ;;
-  *)            echo "usage: undercover on|off|toggle|status|is-on" >&2; exit 2 ;;
+  *)            echo "usage: undercover on|off|toggle|status|doctor|is-on" >&2; exit 2 ;;
 esac

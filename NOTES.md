@@ -4,6 +4,10 @@ Running log of decisions and open items. Newest first.
 
 <!-- MEMORY_UPDATE_START -->
 ### Update: 2026-12-03
+* **Decisions/Changes**: undercover wallpaper still not showing (theme flipped, wallpaper didn't). Real cause: the whole wallpaper block was gated behind `&& have setbg`, and it painted the `~/.local/share/bg` symlink rather than the image. Decoupled it: `paint IMG` now paints the given image directly with `xwallpaper` (the only step that redraws; needs only DISPLAY + xwallpaper), and `setbg` is best-effort persistence only. Added `undercover doctor` that prints every precondition (DISPLAY, setbg/xwallpaper/dconf presence, image exists, current bg, fit, xsettingsd, live service) and does a live test-paint. Verified the undercover-wallpaper derivation builds a valid 3840x2160 PNG, and stub-tested that paint fires with setbg absent.
+* **Known Bugs/Gaps**: If it STILL doesn't change on hardware, `undercover doctor` output will say why (most likely DISPLAY unset in the invocation context, or xwallpaper not reaching the session). Repo default branch is `claude/nixos-config-samadams-5g7hbe` (= my PR base), so merged fixes reach the machine via `menu update`/rebuild.
+<!-- MEMORY_UPDATE_END -->
+### Update: 2026-12-03
 * **Decisions/Changes**: Fixed undercover wallpaper for real. Symptom: enabling it only flipped the browser to light mode, wallpaper never changed. Cause: `setbg` only STORES the wallpaper (symlinks `~/.local/share/bg`); it's a following `xwallpaper --<fit> ~/.local/share/bg` call that actually repaints (that's why the picker and displays-refresh always pair them). undercover called `setbg` alone. Added a `paint_wallpaper` helper (reads `~/.config/wallpapers/fit`, defaults zoom) run after setbg in both on/off; added `xwallpaper` to deps. Verified with a stub-PATH test: on → setbg neutral + xwallpaper; off → setbg prev + xwallpaper, bg symlink restored.
 * **Known Bugs/Gaps**: Still not run on real hardware, but the repaint path now matches the proven picker/displays-refresh sequence exactly.
 <!-- MEMORY_UPDATE_END -->
