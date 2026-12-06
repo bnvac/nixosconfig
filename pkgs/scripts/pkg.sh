@@ -1,6 +1,7 @@
 # pkg — find and install software, the easy way. No full rebuild to try things.
 #
-#   pkg                  search in a pop-up, pick one, choose what to do with it
+#   pkg                  full-screen search TUI: type to find a package, pick it,
+#                        choose to add it to the config (or just install it now)
 #   pkg search TERM…     list matching packages (name + what they are)
 #   pkg add PKG…         install NOW into your profile — instant, no rebuild, no
 #                        sudo. Just for you on this machine, and it won't come
@@ -167,28 +168,37 @@ cmd_list() {
   nix-env -q 2>/dev/null | sed 's/^/  /' || true
 }
 
-# Pop-up flow: type a term, pick a package, pick what to do.
+# Full-screen terminal TUI: type to search the whole package set live (fzf
+# filters as you type), Enter to pick, then choose what to do with it. No
+# dmenu, no desktop bar — its own thing, works over SSH / in any terminal.
 cmd_pick() {
-  have dmenu || die "no pop-up here — run: pkg search TERM"
-  local term matches line pkg action
-  term="$(printf '' | dmenu -p 'Search software:')" || exit 0
-  [ -n "$term" ] || exit 0
+  have fzf || die "no TUI here (fzf missing) — use: pkg search TERM / pkg keep NAME"
   ensure_cache || die "couldn't build the package index"
-  # shellcheck disable=SC2086
-  matches="$(search $term)"
-  if [ -z "$matches" ]; then
-    have notify-send && notify-send 'pkg' "Nothing matches: $term"
-    echo "nothing matches: $term"; exit 0
-  fi
-  line="$(printf '%s\n' "$matches" | awk -F'\t' '{printf "%s — %s\n", $1, $2}' | dmenu -i -l 20 -p 'Package:')" || exit 0
+  local line pkg action
+  # fzf over "attr<TAB>description": shows both columns, searches both, and the
+  # preview pane spells out the description for the highlighted row.
+  line="$(fzf --delimiter='\t' --with-nth=1,2 \
+              --prompt='search packages > ' \
+              --header='type to search · Enter to choose · Esc to cancel' \
+              --height=100% --reverse --cycle \
+              --preview='printf "%s\n\n%s" {1} {2}' --preview-window='down,4,wrap' \
+              <"$CACHE")" || exit 0
   [ -n "$line" ] || exit 0
-  pkg="${line%% *}"
-  action="$(printf '%s\n' 'Install now (no rebuild)' 'Keep on this machine' 'Add for all my machines' | dmenu -i -p "$pkg:")" || exit 0
-  case "$action" in
-    'Install now'*)        install_now "$pkg" ;;
-    'Keep on this machine') cmd_keep "$pkg" ;;
-    'Add for all'*)        cmd_keep -g "$pkg" ;;
-    *) exit 0 ;;
+  pkg="$(printf '%s' "$line" | cut -f1)"
+  [ -n "$pkg" ] || exit 0
+  # Pick what to do, in the same TUI. Default (top) is the one that lands it in
+  # the config for every machine, since that's usually the point.
+  action="$(printf '%s\n%s\n%s\n' \
+    "keep-global	Add $pkg to the config for ALL my machines (synced via git)" \
+    "keep-local	Keep $pkg on THIS machine only" \
+    "now	Install $pkg now, just once (no rebuild)" \
+    | fzf --delimiter='\t' --with-nth=2 --prompt="$pkg > " \
+          --header='what should happen with it?' --height=40% --reverse --cycle)" || exit 0
+  case "$(printf '%s' "$action" | cut -f1)" in
+    keep-global) cmd_keep -g "$pkg" ;;
+    keep-local)  cmd_keep "$pkg" ;;
+    now)         install_now "$pkg" ;;
+    *)           exit 0 ;;
   esac
 }
 

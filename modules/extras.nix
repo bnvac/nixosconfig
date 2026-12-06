@@ -10,6 +10,9 @@ let
 in
 {
   services.usbmuxd.enable = true;  # iPhone/iPad over USB
+  # usbmuxd often ignores SIGTERM at shutdown and hangs the stop job until the
+  # 90s+ default timeout (you saw ~4 min). Give it 5s, then systemd SIGKILLs it.
+  systemd.services.usbmuxd.serviceConfig.TimeoutStopSec = "5s";
   my.packages = with pkgs; [
     chromium discord slack                   # Chromium: a plain second browser
     onshape                                  # CAD in the browser
