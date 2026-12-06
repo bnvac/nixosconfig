@@ -45,8 +45,8 @@ for ((k = 1; ; k++)); do
   done < "$f"
   printf '\033[%dB' $(( lines - 1 - rows ))
   if [ -n "$keys" ]; then
-    read -rsn1 -t 0.04 _ < "$keys" && break
+    read -rsn1 -t 0.10 _ < "$keys" && break
   else
-    sleep 0.04; [ "$k" -ge $(( n + stop )) ] && break
+    sleep 0.10; [ "$k" -ge $(( n + stop )) ] && break
   fi
 done

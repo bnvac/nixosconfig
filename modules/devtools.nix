@@ -95,6 +95,7 @@ in
     # build speed: compile caches + a fast linker (see the top of this file)
     sccache ccache mold
     # desktop apps
+    vscode             # Visual Studio Code (Microsoft build, unfree; VSCodium is the telemetry-free one in devExtras)
     meld               # compare / merge files and folders side by side
     zeal               # offline docs for 200+ languages and libraries
     qalculate-gtk      # an engineer's calculator: units, bases, equations
