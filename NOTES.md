@@ -2,7 +2,24 @@
 
 Running log of decisions and open items. Newest first.
 
+## AI / cyber classification (for model routing)
+
+So non-cyber work stays on the flagship model and isn't pulled toward the
+safety model. Default: borderline privacy/defensive tools count as GENERAL
+(maximises what stays on the flagship). Ben can move any item between columns
+anytime.
+
+* **Cyber (security tooling):** `beef`, `ghost`, `panic`, `osint`, `nmap`.
+* **General (everything else), incl. borderline privacy/defensive:** `firejail`,
+  `undercover`, `encrypteddns`, `secrets`, `vpn`/`tunnel`, and all the
+  system/desktop/files/sync commands (`mod`, `rebuild`, `pkg`, `menu`,
+  `wallpapers`, `rice`, `backup`, `tidy`, `site-push`, `neb-*`, etc.).
+
 <!-- MEMORY_UPDATE_START -->
+### Update: 2026-12-06
+* **Decisions/Changes**: fastfetch spinner slowed (0.04s -> 0.10s/frame). usbmuxd stop hang fixed with `TimeoutStopSec=5s` (it ignored SIGTERM and stalled shutdown ~4 min). `pkg` reworked from a dmenu bar into a full fzf TUI (type to search live, pick, choose keep-global/keep-local/install-now); deps dmenu -> fzf. Added `vscode` (MS build, unfree already allowed) to devtools base; VSCodium stays in devExtras. Produced the full custom-command inventory and an AI cyber/general split (above); Ben didn't pick the borderline items, so they default to general.
+* **Known Bugs/Gaps**: cyber/general split is a doc convention for routing, not enforced anywhere. pkg TUI not hardware-tested (shellcheck + eval only); fzf is a core dep so it's present. usbmuxd 5s timeout assumes the hang is the stop job (the classic cause); if shutdown still stalls, the culprit is a different unit and we'd check `systemd-analyze blame`/the shutdown log.
+<!-- MEMORY_UPDATE_END -->
 ### Update: 2026-12-03
 * **Decisions/Changes**: undercover wallpaper still not showing (theme flipped, wallpaper didn't). Real cause: the whole wallpaper block was gated behind `&& have setbg`, and it painted the `~/.local/share/bg` symlink rather than the image. Decoupled it: `paint IMG` now paints the given image directly with `xwallpaper` (the only step that redraws; needs only DISPLAY + xwallpaper), and `setbg` is best-effort persistence only. Added `undercover doctor` that prints every precondition (DISPLAY, setbg/xwallpaper/dconf presence, image exists, current bg, fit, xsettingsd, live service) and does a live test-paint. Verified the undercover-wallpaper derivation builds a valid 3840x2160 PNG, and stub-tested that paint fires with setbg absent.
 * **Known Bugs/Gaps**: If it STILL doesn't change on hardware, `undercover doctor` output will say why (most likely DISPLAY unset in the invocation context, or xwallpaper not reaching the session). Repo default branch is `claude/nixos-config-samadams-5g7hbe` (= my PR base), so merged fixes reach the machine via `menu update`/rebuild.
