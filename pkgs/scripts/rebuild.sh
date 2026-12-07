@@ -56,8 +56,18 @@ build() {
     sudo nixos-rebuild "$action" "$@"
   fi
 }
+old_sys=$(readlink -f /run/current-system 2>/dev/null || true)
 status=0
 build "$@" || status=$?
+
+# What changed: packages added, removed and version bumps (nvd).
+if [ "$status" -eq 0 ] && [ "$action" = switch ] && [ -n "$old_sys" ]; then
+  new_sys=$(readlink -f /run/current-system 2>/dev/null || true)
+  if [ -n "$new_sys" ] && [ "$new_sys" != "$old_sys" ] && command -v nvd >/dev/null; then
+    echo ":: what changed:"
+    nvd diff "$old_sys" "$new_sys" | tail -n +3 || true
+  fi
+fi
 
 # Bring up user services that modules added (intraweb, printer alerts, …).
 if [ "$status" -eq 0 ] && [ "$action" = switch ] && [ "$(id -u)" -ne 0 ]; then

@@ -127,6 +127,7 @@ in
       { MODKEY|Mod1Mask,           XK_i,      spawn, SHCMD(TERMINAL " -e sh -c 'fastfetch; read -r _'") },
       { MODKEY|Mod1Mask,           XK_F1,     spawn, SHCMD(TERMINAL " -e sh -c 'mykeys; read -r _'") },
       { MODKEY|Mod1Mask,           XK_Escape, spawn, {.v = (const char*[]){ "panic", NULL } } },
+      { MODKEY,                    XK_slash,  spawn, {.v = (const char*[]){ "stash", "show", NULL } } },
       ${shotKeys}
       KEYS
       substituteInPlace config.h --replace-fail 'static const Key keys[] = {' 'static const Key keys[] = {
@@ -330,7 +331,7 @@ in
   };
 
   # ── small tools (sources in pkgs/scripts/, shellchecked at build) ─────────
-  rebuild         = sh "rebuild" (with final; [ nix-output-monitor git jq util-linux gawk gnugrep gnused coreutils ]) ./scripts/rebuild.sh;
+  rebuild         = sh "rebuild" (with final; [ nix-output-monitor nvd git jq util-linux gawk gnugrep gnused coreutils ]) ./scripts/rebuild.sh;
   audio           = sh "audio" (with final; [ larbs-dmenu pulseaudio jq libnotify procps gawk gnugrep gnused coreutils util-linux pavucontrol ]) ./scripts/audio.sh;
   update-mine     = sh "update-mine" (with final; [ git jq curl coreutils util-linux gnugrep gnused gawk ]) ./scripts/update-mine.sh;
   apps-menu       = sh "apps" (with final; [ larbs-dmenu gawk coreutils gnused libnotify util-linux ]) ./scripts/apps.sh;
@@ -439,7 +440,8 @@ in
   netfix          = sh "netfix" (with final; [ networkmanager curl util-linux glibc.bin coreutils gnugrep systemd tailscale ]) ./scripts/netfix.sh;
   beef            = sh "beef" (with final; [ docker coreutils gnugrep gnused tailscale jq yq-go ]) ./scripts/beef.sh;
   ghost           = sh "ghost" (with final; [ networkmanager coreutils gnugrep gawk iproute2 procps ]) ./scripts/ghost.sh;
-  panic           = sh "panic" (with final; [ coreutils procps xclip clipmenu libnotify usbguard tailscale ]) ./scripts/panic.sh;
+  panic           = sh "panic" (with final; [ coreutils procps xclip clipmenu libnotify usbguard tailscale stash ]) ./scripts/panic.sh;
+  stash           = sh "stash" (with final; [ coreutils wmctrl xdotool libnotify ]) ./scripts/stash.sh;
   # undercover's wallpaper: a bright, ordinary blue (sky gradient with a soft
   # glow), generated at build so there's no image in git.
   undercover-wallpaper = prev.runCommand "undercover-wallpaper" { nativeBuildInputs = [ prev.imagemagick ]; } ''

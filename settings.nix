@@ -112,9 +112,10 @@ let
     # ── Speed & space ─────────────────────────────────────────────────────────
     # Kernel: "zen" (tuned for desktop snappiness), "xanmod", "latest", or "lts".
     kernel = "zen";
-    # CPU scheduler (CachyOS-style sched-ext): "lavd" (games/desktop),
-    # "bpfland" (general interactive), or "none" (the kernel's own).
-    cpuScheduler = "none";
+    # CPU scheduler (CachyOS-style sched-ext): "lavd" (games/desktop — the
+    # CachyOS pick), "bpfland" (general interactive), or "none" (the kernel's
+    # own). If it ever misbehaves the kernel drops back to its own by itself.
+    cpuScheduler = "lavd";
     # Apps to leave out of EVERY module, by name (`debloat list` shows them;
     # `debloat remove <name>` adds to this for you).
     removePackages = [ ];
