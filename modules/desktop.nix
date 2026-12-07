@@ -206,6 +206,8 @@ let
       Super + Alt + Return       tmux session
       Super + Alt + i            system info (fastfetch)
       Super + Alt + F1           this sheet
+      Super + Alt + Esc          panic: go dark (hides every window, locks)
+      Super + /                  bring hidden windows back (after panic, or `stash hide`)
 
       Stock keys I changed:
       Super + e              file manager (it opened neomutt, which is gone)
@@ -537,6 +539,8 @@ in
       ];
       "Security" = [
         { label = "Panic: go dark (Super+Alt+Esc)"; run = "panic"; }
+        { label = "Hide every window"; run = "stash hide"; }
+        { label = "Bring hidden windows back (Super+/)"; run = "stash show"; }
       ];
       "Self-hosted" = lib.mapAttrsToList (name: url: { label = name; run = url; mode = "url"; })
         config.my.selfhosted;
@@ -554,7 +558,7 @@ in
     timerConfig = { OnStartupSec = "1min"; OnUnitActiveSec = "30min"; };
   };
 
-  my.packages = [ dash drives pkgs.nixmenu mykeys nightlight displaysRefresh homelabDiscover pkgs.nix2-wallpapers pkgs.panic ] ++ dashItems ++ (with pkgs; [
+  my.packages = [ dash drives pkgs.nixmenu mykeys nightlight displaysRefresh homelabDiscover pkgs.nix2-wallpapers pkgs.panic ] ++ dashItems ++ [ pkgs.stash ] ++ (with pkgs; [
     wallpapers wallpaper-live site-push rice xsettingsd sb-privacy sb-homelab welcome pastecheck
     (makeDesktopItem {
       name = "rice"; desktopName = "Look & feel"; exec = "rice";

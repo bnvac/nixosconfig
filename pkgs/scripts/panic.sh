@@ -5,7 +5,8 @@
 #   2. go dark on the network      (ghost on: random MAC, hostname hidden)
 #   3. wipe the clipboard          (history + current selections)
 #   4. block new USB devices       (usbguard: a plugged-in "keyboard" can't type)
-#   5. lock the screen
+#   5. hide every open window      (stash: Super+/ brings them all back)
+#   6. lock the screen
 #
 # It does NOT cut your internet (you stay connected, just hidden). Undo after
 # unlocking: ghost off, vpn/tunnel as you like, usbguard allows devices again
@@ -38,9 +39,12 @@ if have usbguard; then
   usbguard set-parameter ImplicitPolicyTarget block >/dev/null 2>&1 && note "new USB devices blocked" || true
 fi
 
+# 5. take every window off the screen (they keep running; Super+/ = back)
+if have stash; then stash hide >/dev/null 2>&1 && note "windows hidden (Super+/ brings them back)" || true; fi
+
 pkill -RTMIN+13 dwmblocks 2>/dev/null || true     # refresh the status bar (ghost glyph)
 have notify-send && notify-send -u critical -a Panic "Gone dark" "$(printf '%b' "${did:-nothing to do}")" || true
 
-# 5. lock the screen (blocks here)
+# 6. lock the screen (blocks here)
 if have lock; then exec lock; fi
 echo "panic: done (no lock command found)"

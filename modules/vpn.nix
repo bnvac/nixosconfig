@@ -23,7 +23,11 @@
 # (name lookups go through a shared system helper and would leak).
 #
 # The VPN (one WireGuard config):
-#   vpn add ~/Downloads/proton.conf   once (Proton: account → Downloads → WireGuard configuration)
+#   (nothing)          the VPN sets itself up: a full-tunnel WireGuard connection you already
+#                      have in NetworkManager, or a WireGuard .conf in ~/Downloads,
+#                      ~/.config/wireguard, ~/Documents or /etc/wireguard, is found and used
+#   vpn detect         look for one now (vpn-auto does it every minute until it finds one)
+#   vpn add ~/Downloads/proton.conf   use this exact file (Proton: account → Downloads → WireGuard configuration)
 #   vpn            what's going on (level, this network, your public IP)
 #   vpn on / off   shortcuts: the first level that uses the VPN / the first that doesn't
 #   vpn retry      try again on networks it gave up on
@@ -103,28 +107,80 @@ let
 
   vpn = pkgs.writeShellApplication {
     name = "vpn";
-    runtimeInputs = with pkgs; [ networkmanager curl coreutils gnugrep gnused systemd procps tunnelCmd ];
+    runtimeInputs = with pkgs; [ networkmanager curl coreutils gnugrep gnused systemd procps getent tunnelCmd ];
     text = ''
       have() { nmcli -g connection.uuid connection show id ${id} >/dev/null 2>&1; }
       net() { nmcli -t -f UUID,TYPE,STATE connection show --active \
                 | grep -E ':(802-11-wireless|802-3-ethernet|gsm):activated$' | head -1 | cut -d: -f1; }
+      # Make a WireGuard connection the tunnel's VPN: our name and interface
+      # (the levels' rules use both), we switch it (autoconnect off), its DNS
+      # only while it's up (no leaks), and the mark its own packets carry.
+      take_over() {
+        nmcli connection modify uuid "$1" connection.id ${id} connection.interface-name ${dev} \
+          connection.autoconnect no ipv4.dns-priority -50 ipv6.dns-priority -50 wireguard.fwmark ${fwmark} \
+          || return 1
+        rm -f ${state}/blocked/* 2>/dev/null || true
+      }
+      import_conf() {
+        local tmp out uuid
+        tmp=$(mktemp -d)
+        cp -- "$1" "$tmp/${dev}.conf"          # the file name becomes the interface name
+        nmcli connection delete id ${id} >/dev/null 2>&1 || true
+        out=$(nmcli connection import type wireguard file "$tmp/${dev}.conf" 2>&1) || true
+        rm -rf "$tmp"
+        uuid=$(grep -oE '[0-9a-f]{8}-[0-9a-f-]{27}' <<<"$out" | head -1)
+        [ -n "$uuid" ] || { echo "Import failed: $out" >&2; return 1; }
+        take_over "$uuid"
+        nmcli connection down "$uuid" >/dev/null 2>&1 || true
+      }
       case "''${1:-status}" in
         add)
           f="''${2:-}"
-          [ -r "$f" ] || { echo "usage: vpn add <wireguard-config.conf>"; exit 2; }
-          tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
-          cp -- "$f" "$tmp/${dev}.conf"          # the file name becomes the interface name
-          nmcli connection delete id ${id} >/dev/null 2>&1 || true
-          out=$(nmcli connection import type wireguard file "$tmp/${dev}.conf")
-          uuid=$(grep -oE '[0-9a-f]{8}-[0-9a-f-]{27}' <<<"$out" | head -1)
-          [ -n "$uuid" ] || { echo "Import failed: $out"; exit 1; }
-          # Ours to switch (autoconnect off), and its DNS only while it's up (no DNS leaks).
-          nmcli connection modify "$uuid" connection.id ${id} connection.autoconnect no \
-            ipv4.dns-priority -50 ipv6.dns-priority -50 wireguard.fwmark ${fwmark}
-          nmcli connection down "$uuid" >/dev/null 2>&1 || true
-          rm -f ${state}/blocked/* 2>/dev/null || true
+          [ -r "$f" ] || { echo "usage: vpn add <wireguard-config.conf>   (or: vpn detect)"; exit 2; }
+          import_conf "$f" || exit 1
           echo "VPN added (off). Switch it on: vpn on  (or menu → Network & privacy → VPN)."
           echo "The config holds your private key: you can delete $f now (it's stored safely)."
+          ;;
+        detect)
+          # Set the tunnel up from whatever VPN this machine already has, so
+          # there's nothing to configure by hand. vpn-auto runs this by itself
+          # every minute until a VPN is found. Only full-tunnel WireGuard
+          # (AllowedIPs 0.0.0.0/0, i.e. a VPN provider, not a link to one
+          # machine) is used: that's what per-app levels can route.
+          quiet=false; [ "''${2:-}" = --quiet ] && quiet=true
+          if have; then $quiet || echo "VPN already set up (${id})."; exit 0; fi
+          # 1. A WireGuard connection NetworkManager already has (imported by
+          #    you, or by a provider's app): adopt it. Its file is root-only.
+          for kf in /etc/NetworkManager/system-connections/*.nmconnection /run/NetworkManager/system-connections/*.nmconnection; do
+            [ -r "$kf" ] || continue
+            grep -qx 'type=wireguard' "$kf" || continue
+            grep -qE '^allowed-ips=.*0\.0\.0\.0/0' "$kf" || continue
+            uuid=$(sed -n 's/^uuid=//p' "$kf" | head -1)
+            [ -n "$uuid" ] || continue
+            name=$(nmcli -g connection.id connection show uuid "$uuid" 2>/dev/null || echo "?")
+            nmcli connection down uuid "$uuid" >/dev/null 2>&1 || true
+            take_over "$uuid" || continue
+            echo "VPN found: your WireGuard connection '$name' now drives the tunnel levels (renamed ${id})."
+            exit 0
+          done
+          # 2. A WireGuard config file lying around (newest first): import it.
+          home=$(getent passwd ${s.username} | cut -d: -f6 || true)
+          while IFS= read -r f; do
+            [ -n "$f" ] || continue
+            grep -q '^\[Interface\]' "$f" 2>/dev/null || continue
+            grep -q '^PrivateKey' "$f" || continue
+            grep -qE '^AllowedIPs *=.*0\.0\.0\.0/0' "$f" || continue
+            if import_conf "$f" >/dev/null; then
+              echo "VPN found: set up from $f (the tunnel levels use it now)."
+              exit 0
+            fi
+          done < <(ls -t /etc/wireguard/*.conf "$home"/Downloads/*.conf "$home"/.config/wireguard/*.conf \
+                     "$home"/Documents/*.conf 2>/dev/null || true)
+          $quiet || {
+            echo "No VPN found. Get a WireGuard config from your provider (Proton: account →"
+            echo "Downloads → WireGuard configuration) into ~/Downloads, then run: vpn detect"
+          }
+          exit 1
           ;;
         on)
           rm -f ${state}/blocked/* 2>/dev/null || true
@@ -150,8 +206,7 @@ let
           n=$(net); [ -n "$n" ] && [ -e "${state}/never/$n" ] ;;
         status)
           if ! have; then
-            echo "No VPN set up yet: download a WireGuard config (Proton: account → Downloads →"
-            echo "WireGuard configuration), then: vpn add ~/Downloads/<file>.conf"; exit 0
+            "$0" detect || exit 0
           fi
           tunnel status | head -1 | sed 's/^/Tunnel:    /'
           if tunnel needs-vpn; then echo "           uses the VPN (it connects by itself)"; else echo "           doesn't use the VPN"; fi
@@ -168,7 +223,7 @@ let
           echo "Public IP: ''${ip:-no internet}"
           systemctl is-active --quiet tailscaled && echo "Tailscale: $(tailscale ip -4 2>/dev/null || echo 'signed out (menu → Network & privacy → Tailscale)')"
           ;;
-        *) echo "usage: vpn [status|on|off|retry|never|allow|add <file.conf>]   (levels: tunnel)"; exit 2 ;;
+        *) echo "usage: vpn [status|on|off|retry|never|allow|detect|add <file.conf>]   (levels: tunnel)"; exit 2 ;;
       esac
     '';
   };
@@ -217,7 +272,7 @@ let
 
   auto = pkgs.writeShellApplication {
     name = "vpn-auto";
-    runtimeInputs = with pkgs; [ networkmanager curl coreutils gnugrep util-linux libnotify systemd procps nftables getent tunnelCmd ];
+    runtimeInputs = with pkgs; [ networkmanager curl coreutils gnugrep util-linux libnotify systemd procps nftables getent tunnelCmd vpn ];
     text = ''
       user=${s.username}
 
@@ -254,10 +309,18 @@ let
       if nmcli -g connection.uuid connection show id parajynx-vpn >/dev/null 2>&1; then
         nmcli connection modify id parajynx-vpn connection.id ${id} >/dev/null 2>&1 && echo "renamed the VPN connection to ${id}"
       fi
-      last_net="" fail_since="" waiting="" tries=0 last_ok=0 worked=0
+      last_net="" fail_since="" waiting="" tries=0 last_ok=0 worked=0 last_detect=0
+      # No VPN set up yet: look for one you already have, once a minute.
+      detect() {
+        local now found; now=$(date +%s)
+        (( now - last_detect >= 60 )) || return 0
+        last_detect=$now
+        found=$(vpn detect --quiet 2>/dev/null) || return 0
+        echo "$found"; notify "VPN set up by itself" "$found"
+      }
       while sleep 3; do
         tunnels
-        vpn_uuid=$(nmcli -g connection.uuid connection show id ${id} 2>/dev/null) || { sleep 7; continue; }
+        vpn_uuid=$(nmcli -g connection.uuid connection show id ${id} 2>/dev/null) || { detect; sleep 7; continue; }
         active=$(nmcli -t -f UUID,TYPE,STATE connection show --active 2>/dev/null) || continue
         net=$(grep -E ':(802-11-wireless|802-3-ethernet|gsm):activated$' <<<"$active" | head -1 | cut -d: -f1 || true)
         up=false; grep -q "^$vpn_uuid:" <<<"$active" && up=true

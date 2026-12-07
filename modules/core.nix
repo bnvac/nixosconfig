@@ -782,6 +782,21 @@ in
       run = "if tailscale status >/dev/null 2>&1; then tailscale status; else tailscale login && tailscale ip -4; fi"; }
   ];
   hardware.enableRedistributableFirmware = true;          # laptop wifi blobs
+  # Wi-Fi that stays up: power saving on the Wi-Fi chip is the classic cause of
+  # laptop Wi-Fi that drops, crawls or won't reconnect after sleep (Intel,
+  # Realtek, MediaTek alike). Costs a little battery; worth it.
+  networking.networkmanager.wifi.powersave = false;
+  # Firmware updates (BIOS/UEFI, SSD, docks, Thunderbolt…) from Linux:
+  # `fwupdmgr refresh && fwupdmgr update`. Only checks when you ask.
+  services.fwupd.enable = true;
+  # Disk health: smartd watches every disk's SMART data and pops up a warning
+  # (and a terminal message) when one starts failing, before it dies.
+  services.smartd = {
+    enable = true;
+    autodetect = true;
+    notifications.systembus-notify.enable = true;   # desktop pop-up (same helper earlyoom uses)
+    notifications.wall.enable = true;
+  };
   systemd.services.NetworkManager-wait-online.enable = false;
   hardware.bluetooth = {
     enable = true;

@@ -36,6 +36,11 @@ in
       # Spin down idle USB devices, but never the keyboard/mouse receiver.
       USB_AUTOSUSPEND = 1;
       USB_EXCLUDE_WWAN = 1;
+      # Wi-Fi power saving off on battery too (see core.nix: it's what makes
+      # laptop Wi-Fi drop out), and Bluetooth adapters never autosuspended.
+      WIFI_PWR_ON_AC = "off";
+      WIFI_PWR_ON_BAT = "off";
+      USB_EXCLUDE_BTUSB = 1;
     } // lib.optionalAttrs (limit != null) {
       START_CHARGE_THRESH_BAT0 = limit - 5;  STOP_CHARGE_THRESH_BAT0 = limit;
       START_CHARGE_THRESH_BAT1 = limit - 5;  STOP_CHARGE_THRESH_BAT1 = limit;
