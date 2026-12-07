@@ -108,6 +108,10 @@ THEMES = {
     "paper": T("#f7f7f5", "#2b2b2b",
                "#e4e4e0 #b3261e #2e7d32 #9a6700 #1a56b0 #8e3a9d #0b7285 #555555 "
                "#8a8a86 #d0342c #3a9a40 #b77d00 #2a6fd6 #a84fb8 #1291a8 #1a1a1a", light=True),
+    # Plain bright office look (what `undercover` switches to): white, grey, one blue.
+    "office": T("#ffffff", "#1f1f1f",
+                "#e6e6e6 #c42b1c #107c10 #9d5d00 #0067c0 #8764b8 #038387 #5c5c5c "
+                "#8a8a8a #d13438 #13a10e #b57e00 #2b7cd3 #a056b8 #00a2ad #1f1f1f", light=True),
     "midnight": T("#000000", "#d0d0d0",
                   "#161616 #ff5f5f #5fd787 #ffd75f #5fafff #d787ff #5fd7d7 #c6c6c6 "
                   "#585858 #ff8787 #87ffaf #ffff87 #87c7ff #e4afff #87ffff #ffffff"),

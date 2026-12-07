@@ -440,12 +440,15 @@ in
   beef            = sh "beef" (with final; [ docker coreutils gnugrep gnused tailscale jq yq-go ]) ./scripts/beef.sh;
   ghost           = sh "ghost" (with final; [ networkmanager coreutils gnugrep gawk iproute2 procps ]) ./scripts/ghost.sh;
   panic           = sh "panic" (with final; [ coreutils procps xclip clipmenu libnotify usbguard tailscale ]) ./scripts/panic.sh;
-  # A plain grey wallpaper for undercover, generated at build (no image in git).
+  # undercover's wallpaper: a bright, ordinary blue (sky gradient with a soft
+  # glow), generated at build so there's no image in git.
   undercover-wallpaper = prev.runCommand "undercover-wallpaper" { nativeBuildInputs = [ prev.imagemagick ]; } ''
     mkdir -p "$out"
-    magick -size 3840x2160 gradient:'#33404d-#1a222b' "$out/wallpaper.png"
+    magick -size 3840x2160 gradient:'#9fd0ff-#1b5fc4' \
+      \( -size 3840x2160 radial-gradient:'#ffffffb0-#ffffff00' \) \
+      -compose screen -composite "$out/wallpaper.png"
   '';
-  undercover      = sh "undercover" (with final; [ coreutils procps gnugrep gnused dconf libnotify xwallpaper ]) ./scripts/undercover.sh;
+  undercover      = sh "undercover" (with final; [ coreutils procps gawk libnotify xwallpaper rice ]) ./scripts/undercover.sh;
   pkg             = sh "pkg" (with final; [ nix jq fzf gnugrep gnused gawk coreutils util-linux libnotify ]) ./scripts/pkg.sh;
   backup          = sh "backup" (with final; [ restic coreutils util-linux libnotify curl git jq ]) ./scripts/backup.sh;
   # fastfetch (also as `neofetch`) with MooreOS's own layout (pkgs/fastfetch/
