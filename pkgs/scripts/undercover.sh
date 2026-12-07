@@ -14,8 +14,14 @@
 # a plain wallpaper, a light theme, no 👻/🔗/🏠 in the corner. Fully
 # reversible: `off` restores the theme files and the wallpaper it saved.
 
+# Saved real theme/wallpaper live in STATE (persist across reboots so `off`
+# can always restore). The "is it on right now" MARKER lives in the runtime
+# dir, which the system clears on every boot — because the look itself doesn't
+# survive a reboot (X repaints your real wallpaper/theme at login), so the
+# marker must reset too, or it'd claim we're undercover when we're not and make
+# `on` a permanent no-op.
 STATE="${XDG_STATE_HOME:-$HOME/.local/state}/undercover"
-MARKER="$STATE/on"
+MARKER="${XDG_RUNTIME_DIR:-$STATE}/undercover.on"
 CFG="${XDG_CONFIG_HOME:-$HOME/.config}"
 GTK3="$CFG/gtk-3.0/settings.ini"
 XS="$CFG/xsettingsd/xsettingsd.conf"
@@ -50,15 +56,23 @@ paint() {
 is_on() { [ -e "$MARKER" ]; }
 
 turn_on() {
-  is_on && { echo "undercover: already on"; return 0; }
-  mkdir -p "$STATE" "$(dirname "$GTK3")" "$(dirname "$XS")"
+  # Idempotent on purpose: running `on` again just re-applies the look (handy
+  # after a reboot repainted your real desktop). We only snapshot the REAL
+  # theme/wallpaper on the first off->on; a repeat `on` must NOT re-snapshot, or
+  # it'd save undercover's own light values as your "originals" and `off` would
+  # restore to light. `first` is that first-transition guard.
+  local first=0
+  is_on || first=1
+  mkdir -p "$STATE" "$(dirname "$GTK3")" "$(dirname "$XS")" "$(dirname "$MARKER")"
 
   # Save the real theme files so `off` restores them exactly. A ".missing"
   # marker remembers a file that didn't exist, so off removes ours instead.
-  for f in "$GTK3" "$XS"; do
-    b="$STATE/$(basename "$f")"
-    if [ -e "$f" ]; then cp -f "$f" "$b"; rm -f "$b.missing"; else : >"$b.missing"; rm -f "$b"; fi
-  done
+  if [ "$first" = 1 ]; then
+    for f in "$GTK3" "$XS"; do
+      b="$STATE/$(basename "$f")"
+      if [ -e "$f" ]; then cp -f "$f" "$b"; rm -f "$b.missing"; else : >"$b.missing"; rm -f "$b"; fi
+    done
+  fi
 
   # Plain light GTK + plain icons, keeping any font/cursor lines already set.
   printf 'Net/ThemeName "Adwaita"\nNet/IconThemeName "Adwaita"\nGtk/ApplicationPreferDarkTheme 0\n' >"$XS"
@@ -72,7 +86,9 @@ turn_on() {
   # Apps that read dconf instead of xsettingsd (GNOME / libadwaita): save the
   # real values, then force light.
   if have dconf; then
-    for k in $DCONF_KEYS; do dconf read "/org/gnome/desktop/interface/$k" >"$STATE/dconf-$k" 2>/dev/null || true; done
+    if [ "$first" = 1 ]; then
+      for k in $DCONF_KEYS; do dconf read "/org/gnome/desktop/interface/$k" >"$STATE/dconf-$k" 2>/dev/null || true; done
+    fi
     dconf write /org/gnome/desktop/interface/gtk-theme "'Adwaita'"            2>/dev/null || true
     dconf write /org/gnome/desktop/interface/icon-theme "'Adwaita'"           2>/dev/null || true
     dconf write /org/gnome/desktop/interface/color-scheme "'prefer-light'"    2>/dev/null || true
@@ -81,11 +97,17 @@ turn_on() {
 
   # Plain wallpaper. Remember the current one (and a running live wallpaper) so
   # off can restore it, then paint the neutral image directly.
-  bgfile="$HOME/.local/share/bg"
-  if [ -e "$bgfile" ]; then readlink -f "$bgfile" >"$STATE/prevbg" 2>/dev/null || true; else rm -f "$STATE/prevbg"; fi
-  if systemctl --user is-active --quiet wallpaper-live.service 2>/dev/null; then
-    : >"$STATE/prevlive"; systemctl --user stop wallpaper-live.service 2>/dev/null || true
-  else rm -f "$STATE/prevlive"; fi
+  if [ "$first" = 1 ]; then
+    bgfile="$HOME/.local/share/bg"
+    if [ -e "$bgfile" ]; then readlink -f "$bgfile" >"$STATE/prevbg" 2>/dev/null || true; else rm -f "$STATE/prevbg"; fi
+    if systemctl --user is-active --quiet wallpaper-live.service 2>/dev/null; then
+      : >"$STATE/prevlive"; systemctl --user stop wallpaper-live.service 2>/dev/null || true
+    else rm -f "$STATE/prevlive"; fi
+  else
+    # Already on: a live wallpaper would have been stopped on the first `on`,
+    # but stop it again in case one got restarted, so our paint isn't overdrawn.
+    systemctl --user stop wallpaper-live.service 2>/dev/null || true
+  fi
   if [ -e "$WALL" ]; then
     if have setbg; then setbg "$WALL" >/dev/null 2>&1 || true; fi   # persist for next login
     paint "$WALL"                                                   # show it now
