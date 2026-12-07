@@ -36,6 +36,7 @@ trap 'printf "\033[?25h"' EXIT INT TERM
 printf '\033[?25l'
 # Spin until a key is pressed (the wait for the key is the frame delay).
 # No keyboard to read (not a terminal): one turn, then stop.
+delay=${FASTFETCH_SPIN_DELAY:-0.15}   # seconds per frame; 72 frames = one slow turn (~11s)
 keys=/dev/tty; [ -r "$keys" ] && [ -t 0 ] || keys=""
 for ((k = 1; ; k++)); do
   f=${all[$(( k % n ))]}
@@ -45,8 +46,8 @@ for ((k = 1; ; k++)); do
   done < "$f"
   printf '\033[%dB' $(( lines - 1 - rows ))
   if [ -n "$keys" ]; then
-    read -rsn1 -t 0.10 _ < "$keys" && break
+    read -rsn1 -t "$delay" _ < "$keys" && break
   else
-    sleep 0.10; [ "$k" -ge $(( n + stop )) ] && break
+    sleep "$delay"; [ "$k" -ge $(( n + stop )) ] && break
   fi
 done

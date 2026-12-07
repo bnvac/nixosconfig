@@ -589,7 +589,17 @@ in
     zen = pkgs.linuxPackages_zen;
     latest = pkgs.linuxPackages_latest;
     lts = pkgs.linuxPackages;
-  }.${s.kernel or "zen"} or (throw "settings.kernel should be \"zen\", \"latest\" or \"lts\"");
+    xanmod = pkgs.linuxPackages_xanmod_latest;
+  }.${s.kernel or "zen"} or (throw "settings.kernel should be \"zen\", \"xanmod\", \"latest\" or \"lts\"");
+  # CachyOS's CPU-side win without its kernel: a sched-ext scheduler loaded at
+  # boot as a BPF program on top of our kernel. lavd = CachyOS's gaming/
+  # desktop pick (latency-aware), bpfland = interactive/general. If it ever
+  # misbehaves the kernel's watchdog drops back to the normal scheduler on its
+  # own. settings.cpuScheduler = "lavd" | "bpfland" | "none" (default).
+  services.scx = lib.mkIf ((s.cpuScheduler or "none") != "none") {
+    enable = true;
+    scheduler = "scx_${s.cpuScheduler}";
+  };
   # Compressed RAM swap: no disk stalls under memory pressure. zstd gives a
   # better compression ratio than the default lzo-rle at a tiny CPU cost, so
   # more fits in the same slice of RAM (half of it by default).

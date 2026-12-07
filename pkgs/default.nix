@@ -457,7 +457,7 @@ in
   # The logo's frames: the dodecahedron tumbling, 16 rows, one full turn.
   fastfetch-frames = final.runCommand "fastfetch-dodeca-frames" { } ''
     mkdir -p $out
-    ${final.python3}/bin/python3 -I ${../branding/dodeca.py} text 16 36 frames.txt
+    ${final.python3}/bin/python3 -I ${../branding/dodeca.py} text 16 72 frames.txt
     ${final.python3}/bin/python3 -I - <<'PY'
     import os
     out = os.environ["out"]
