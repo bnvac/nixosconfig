@@ -110,8 +110,11 @@ let
     channelUpdates = "weekly";
 
     # ── Speed & space ─────────────────────────────────────────────────────────
-    # Kernel: "zen" (tuned for desktop snappiness), "latest", or "lts".
+    # Kernel: "zen" (tuned for desktop snappiness), "xanmod", "latest", or "lts".
     kernel = "zen";
+    # CPU scheduler (CachyOS-style sched-ext): "lavd" (games/desktop),
+    # "bpfland" (general interactive), or "none" (the kernel's own).
+    cpuScheduler = "none";
     # Apps to leave out of EVERY module, by name (`debloat list` shows them;
     # `debloat remove <name>` adds to this for you).
     removePackages = [ ];

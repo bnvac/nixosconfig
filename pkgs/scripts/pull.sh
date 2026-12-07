@@ -80,6 +80,14 @@ fi
 say ":: fetching $up …"
 was=$(git rev-parse -q --verify "$up" || true)       # where the update stood last time
 git fetch -q || { echo "nix2-pull: couldn't reach the remote (offline?). Nothing changed."; exit 1; }
+# Updates land on the repo's main branch. If this machine follows some other
+# (old) branch, every update silently never arrives — say so loudly.
+remote=${up%%/*}
+main=$(git ls-remote --symref "$remote" HEAD 2>/dev/null | awk '/^ref:/ {sub("refs/heads/", "", $2); print $2; exit}')
+if [ -n "$main" ] && [ "$up" != "$remote/$main" ]; then
+  echo "nix2-pull: WARNING — $dir follows $up, but updates go to $remote/$main."
+  echo "  You won't get new fixes until you switch:  sudo git -C $dir checkout -B $main --track $remote/$main"
+fi
 before=$(git rev-parse HEAD)
 if why=$(g rebase -q "$up" 2>&1); then
   mine=$(git rev-list --count "$up..HEAD")
