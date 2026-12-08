@@ -823,7 +823,7 @@ in
   # ── shell / editor ─────────────────────────────────────────────────────────
   programs.zsh = {
     enable = true; autosuggestions.enable = true; syntaxHighlighting.enable = true;
-    shellAliases = { v = "nvim"; nrs = "rebuild"; ll = "ls -lah --color=auto"; };
+    shellAliases = { v = "nvim"; nrs = "rebuild"; ll = "ls -lah --color=auto"; htop = "btop"; };
     interactiveShellInit = ''
       bindkey -v; export KEYTIMEOUT=1
       setopt interactivecomments   # `cmd  # note` works when pasted, like in bash
@@ -847,7 +847,7 @@ in
   # there strips an app out of every module — `debloat` shows what's big and
   # `debloat remove <name>` adds to that list.
   environment.systemPackages = with pkgs; [
-    mod modtui nixup netfix menu-tui nix2-pull rebuild update-mine debloat nix2 nix2-setup pkg git curl wget htop jq zoxide starship
+    mod modtui nixup netfix menu-tui nix2-pull rebuild update-mine debloat nix2 nix2-setup pkg git curl wget btop jq zoxide starship
   ] ++ lib.filter (p: !(lib.elem (lib.getName p) removed)) config.my.packages;
   my.packages = (with pkgs; [
     fastfetch-id neofetch fzf ripgrep fd bat eza tree unzip zip psmisc usbutils pciutils
