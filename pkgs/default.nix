@@ -61,8 +61,8 @@ in
         --replace-fail 'SHCMD(TERMINAL " -e neomutt ; pkill -RTMIN+12 dwmblocks")' '{.v = (const char*[]){ "thunar", NULL } }' \
         --replace-fail '{ "mounter", NULL }'   '{ "drives", "mount", NULL }' \
         --replace-fail '{ "unmounter", NULL }' '{ "drives", "unmount", NULL }'
-      # Background layers: the falling snow (class Xsnow) and the live wallpaper
-      # (class linux-wallpaperengine) make ordinary windows, which dwm would
+      # Background layers: the falling snow (class Xsnow), the live wallpaper
+      # (class linux-wallpaperengine) and undercover's taskbar (class Tint2) make ordinary windows, which dwm would
       # tile like apps. They are instead mapped, pushed to the very bottom and
       # never managed. Snow is stretched over the whole screen; the live
       # wallpaper keeps its own size (one window per monitor). It runs as a
@@ -70,7 +70,7 @@ in
       # for the see-through terminals) hides anything drawn on the root.
       # Checked in maprequest (new windows) and scan (dwm restarts).
       substituteInPlace dwm.c \
-        --replace-fail $'void\nmaprequest(XEvent *e)\n{' $'static int\nisbackground(Window w)\n{\n\tXClassHint ch = { NULL, NULL };\n\tint bg = 0;\n\n\tif (XGetClassHint(dpy, w, &ch)) {\n\t\tbg = !ch.res_class ? 0 : !strcmp(ch.res_class, "Xsnow") ? 1 : !strcmp(ch.res_class, "linux-wallpaperengine") ? 2 : 0;\n\t\tif (ch.res_class)\n\t\t\tXFree(ch.res_class);\n\t\tif (ch.res_name)\n\t\t\tXFree(ch.res_name);\n\t}\n\treturn bg;\n}\n\nvoid\nmaprequest(XEvent *e)\n{\n\tint bg;' \
+        --replace-fail $'void\nmaprequest(XEvent *e)\n{' $'static int\nisbackground(Window w)\n{\n\tXClassHint ch = { NULL, NULL };\n\tint bg = 0;\n\n\tif (XGetClassHint(dpy, w, &ch)) {\n\t\tbg = !ch.res_class ? 0 : !strcmp(ch.res_class, "Xsnow") ? 1 : !strcmp(ch.res_class, "linux-wallpaperengine") ? 2 : !strcmp(ch.res_class, "Tint2") ? 2 : 0;\n\t\tif (ch.res_class)\n\t\t\tXFree(ch.res_class);\n\t\tif (ch.res_name)\n\t\t\tXFree(ch.res_name);\n\t}\n\treturn bg;\n}\n\nvoid\nmaprequest(XEvent *e)\n{\n\tint bg;' \
         --replace-fail $'\tif (!wintoclient(ev->window))\n\t\tmanage(ev->window, &wa);' $'\tif ((bg = isbackground(ev->window))) {\n\t\tif (bg == 1)\n\t\t\tXMoveResizeWindow(dpy, ev->window, 0, 0, sw, sh);\n\t\tXMapWindow(dpy, ev->window);\n\t\tXLowerWindow(dpy, ev->window);\n\t\treturn;\n\t}\n\tif (!wintoclient(ev->window))\n\t\tmanage(ev->window, &wa);' \
         --replace-fail '|| wa.override_redirect || XGetTransientForHint(dpy, wins[i], &d1))' '|| wa.override_redirect || XGetTransientForHint(dpy, wins[i], &d1) || isbackground(wins[i]))'
       # Neb's own workspace: his terminal (st -n neb) always lives on tag 9.
@@ -90,6 +90,8 @@ in
                        $'\tif ((ev->window == root) && (ev->atom == XA_WM_NAME)) {\n\t\tupdatestatus();\n\t} else if ((ev->window == root) && (ev->atom == XA_RESOURCE_MANAGER) && ev->state != PropertyDelete) {\n\t\txrdb(NULL);\n\t} else if (ev->state == PropertyDelete) {' \
         --replace-fail $'        scheme[i] = drw_scm_create(drw, colors[i], 3);\n\n    focus(NULL);' \
                        $'        scheme[i] = drw_scm_create(drw, colors[i], 3);\n\n    for (Monitor *m = mons; m; m = m->next)\n        for (Client *c = m->clients; c; c = c->next) {\n            XSetWindowBorder(dpy, c->win, scheme[SchemeNorm][ColBorder].pixel);\n            if (c->bw != borderpx && !c->isfullscreen) {\n                XWindowChanges wc = { .border_width = borderpx };\n                c->bw = borderpx;\n                XConfigureWindow(dpy, c->win, CWBorderWidth, &wc);\n            }\n        }\n\n    focus(NULL);'
+      # btop instead of htop wherever LARBS opens a process viewer.
+      sed -i 's/htop/btop/g' config.h
       # Super+F3 (LARBS's displayselect) opens MooreOS's display tool instead.
       substituteInPlace config.h \
         --replace-fail '{.v = (const char*[]){ "displayselect", NULL } }' '{.v = (const char*[]){ "menu", "displays", NULL } }'
@@ -289,6 +291,8 @@ in
       substituteInPlace $out/share/larbs-dotfiles/config/x11/xresources \
         --replace-fail '*.alpha: 0.8' '*.alpha: 1.0'
       chmod -R +w $out/bin
+      # btop instead of htop in the status-bar click actions (sb-cpu, sb-memory…).
+      { grep -rlI htop $out/bin || true; } | xargs -r sed -i 's/htop/btop/g'
       # sysact's lock used slock (needs a setuid wrapper we don't ship); use
       # our `lock`. Sleep/hibernate no longer wrap in slock: xss-lock locks
       # the screen on every suspend anyway.
@@ -441,6 +445,7 @@ in
   beef            = sh "beef" (with final; [ docker coreutils gnugrep gnused tailscale jq yq-go ]) ./scripts/beef.sh;
   ghost           = sh "ghost" (with final; [ networkmanager coreutils gnugrep gawk iproute2 procps ]) ./scripts/ghost.sh;
   panic           = sh "panic" (with final; [ coreutils procps xclip clipmenu libnotify usbguard tailscale stash ]) ./scripts/panic.sh;
+  sentry          = sh "sentry" (with final; [ coreutils inotify-tools libnotify systemd gnugrep ]) ./scripts/sentry.sh;
   stash           = sh "stash" (with final; [ coreutils wmctrl xdotool libnotify ]) ./scripts/stash.sh;
   # undercover's wallpaper: a bright, ordinary blue (sky gradient with a soft
   # glow), generated at build so there's no image in git.
@@ -450,7 +455,7 @@ in
       \( -size 3840x2160 radial-gradient:'#ffffffb0-#ffffff00' \) \
       -compose screen -composite "$out/wallpaper.png"
   '';
-  undercover      = sh "undercover" (with final; [ coreutils procps gawk libnotify xwallpaper rice ]) ./scripts/undercover.sh;
+  undercover      = sh "undercover" (with final; [ coreutils procps gawk gnused util-linux libnotify xwallpaper xdotool xrdb tint2 rice ]) ./scripts/undercover.sh;
   pkg             = sh "pkg" (with final; [ nix jq fzf gnugrep gnused gawk coreutils util-linux libnotify ]) ./scripts/pkg.sh;
   backup          = sh "backup" (with final; [ restic coreutils util-linux libnotify curl git jq ]) ./scripts/backup.sh;
   # fastfetch (also as `neofetch`) with MooreOS's own layout (pkgs/fastfetch/

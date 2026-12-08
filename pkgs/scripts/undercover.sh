@@ -1,9 +1,10 @@
 # undercover — make the screen look ordinary at a glance, then flip it back.
 #
 #   undercover          toggle (what the menu runs)
-#   undercover on       bright "office" look: light bar, light terminals and
-#                       menus, solid (not see-through) windows, a plain blue
-#                       wallpaper, and the privacy/home-server glyphs leave the bar
+#   undercover on       bright "office" look: light terminals and menus, solid
+#                       (not see-through) windows, a plain blue wallpaper, and an
+#                       ordinary taskbar at the bottom (start menu, pinned apps,
+#                       open windows, clock) in place of dwm's bar
 #   undercover off      your real look back, exactly as it was
 #   undercover status   on | off
 #   undercover doctor   show what it sees and why it might not work
@@ -23,6 +24,9 @@ BG="$HOME/.local/share/bg"
 WALL="${UNDERCOVER_WALLPAPER:-/etc/undercover/wallpaper.png}"
 DEFAULT_WALL="/run/current-system/sw/share/wallpapers/dodeca.png"
 THEME="office"
+TASKBAR_RC="${UNDERCOVER_TASKBAR_RC:-/etc/undercover/tint2rc}"
+BAR_GAP=46        # dwm's top/bottom outer gap with the taskbar up (taskbar 40 + air)
+DWM_GAPPOH=10     # LARBS's own top/bottom gap, when nothing else had set one
 
 have() { command -v "$1" >/dev/null 2>&1; }
 is_on() { [ -e "$MARKER" ]; }
@@ -46,7 +50,50 @@ set_wallpaper() {
   xwallpaper "--${fit:-zoom}" "$img" 2>/dev/null || true
 }
 
+# dwm's own bar (class dwm) is on screen? Hiding it (Super+b) moves it to y<0.
+dwm_bar_shown() {
+  local w y
+  for w in $(xdotool search --class '^dwm$' 2>/dev/null); do
+    y=$(xdotool getwindowgeometry --shell "$w" 2>/dev/null | sed -n 's/^Y=//p')
+    if [ -n "$y" ] && [ "$y" -ge 0 ]; then return 0; fi
+  done
+  return 1
+}
+taskbar_running() { pgrep -f "tint2 -c $TASKBAR_RC" >/dev/null 2>&1; }
+
+# The ordinary taskbar along the bottom, in place of dwm's top bar. dwm
+# leaves tint2 unmanaged; a wider top/bottom outer gap keeps windows above it.
+taskbar_on() {
+  local first="$1"
+  if [ -z "${DISPLAY:-}" ] || [ ! -e "$TASKBAR_RC" ] || ! have tint2; then return 0; fi
+  if [ "$first" = 1 ]; then
+    xrdb -query 2>/dev/null | awk '$1 == "dwm.gappoh:" {print $2}' >"$STATE/gappoh" || true
+    rm -f "$STATE/barhidden"
+  fi
+  if dwm_bar_shown; then
+    xdotool key --clearmodifiers super+b 2>/dev/null || true
+    : >"$STATE/barhidden"
+  fi
+  printf 'dwm.gappoh: %s\n' "$BAR_GAP" | xrdb -merge 2>/dev/null || true
+  pkill -f "tint2 -c $TASKBAR_RC" 2>/dev/null || true
+  setsid -f tint2 -c "$TASKBAR_RC" >/dev/null 2>&1 </dev/null
+}
+
+taskbar_off() {
+  local gap
+  pkill -f "tint2 -c $TASKBAR_RC" 2>/dev/null || true
+  [ -n "${DISPLAY:-}" ] || return 0
+  gap="$(cat "$STATE/gappoh" 2>/dev/null || true)"
+  printf 'dwm.gappoh: %s\n' "${gap:-$DWM_GAPPOH}" | xrdb -merge 2>/dev/null || true
+  if [ -e "$STATE/barhidden" ] && ! dwm_bar_shown; then
+    xdotool key --clearmodifiers super+b 2>/dev/null || true
+  fi
+  rm -f "$STATE/barhidden" "$STATE/gappoh"
+}
+
 turn_on() {
+  local first=0
+  is_on || first=1
   mkdir -p "$STATE" "$(dirname "$MARKER")"
   have rice || { echo "undercover: 'rice' isn't installed, so there's no look to switch" >&2; return 1; }
 
@@ -71,6 +118,7 @@ turn_on() {
   else echo "undercover: wallpaper image missing at $WALL" >&2; fi
   rice theme "$THEME" >/dev/null
   rice opacity 1 >/dev/null || true
+  taskbar_on "$first"
 
   : >"$MARKER"
   refresh_bar
@@ -101,6 +149,7 @@ turn_off() {
     have rice && rice auto >/dev/null 2>&1 || true   # nothing saved: the default look
   fi
   rm -f "$STATE/prevlive" "$STATE/rice.json" "$STATE/rice.missing"
+  taskbar_off
 
   rm -f "$MARKER"
   refresh_bar
@@ -121,6 +170,9 @@ doctor() {
   echo "  saved wallpaper:  $(cat "$STATE/prevbg" 2>/dev/null || echo "<none — off uses $DEFAULT_WALL>")"
   echo "  saved rice:       $([ -e "$STATE/rice.json" ] && echo yes || echo no)"
   echo "  live wallpaper:   $(systemctl --user is-active wallpaper-live.service 2>/dev/null || true)"
+  echo "  tint2 (taskbar):  $(loc tint2)   running: $(taskbar_running && echo yes || echo no)"
+  echo "  dwm's own bar:    $(dwm_bar_shown && echo shown || echo hidden)"
+  echo "  dwm top/bottom gap: $(xrdb -query 2>/dev/null | awk '$1 == "dwm.gappoh:" {print $2}')"
 }
 
 case "${1:-toggle}" in
