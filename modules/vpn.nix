@@ -81,7 +81,7 @@ let
   classes = {
     browser = [ "brave" "chromium" "firefox" "librewolf" ];
     chat = [ "discord" "vesktop" "slack" "signal-desktop" "element-desktop" ];
-    games = [ "steam" "prismlauncher" "lutris" "heroic" ];
+    games = [ "steam" "prismlauncher" "lunarclient" "lutris" "heroic" ];
   } // (tn.classes or { });
   lvl = name: system: browser: chat: games: other: { inherit name system browser chat games other; };
   levels = tn.levels or [
