@@ -1,4 +1,4 @@
-# Steam (native) + Proton-GE, Minecraft (Prism + JDKs), game tooling.
+# Steam (native) + Proton-GE, Minecraft (Prism Launcher + Lunar Client), game tooling.
 #
 # Steam is the nixpkgs build (not Flatpak): 32-bit graphics, controller rules
 # and the larger memory-map limit some games need come with programs.steam.
@@ -72,6 +72,7 @@ in
   my.menu."Games" = [
     { label = "Steam"; run = "steam"; }
     { label = "Minecraft (Prism Launcher)"; run = "prismlauncher"; }
+    { label = "Minecraft (Lunar Client: PvP, FPS boost, cosmetics)"; run = "lunarclient"; }
   ];
   my.menu."Games/Fix & setup" = [
     { label = "Steam won't start? Fix it"; run = "steam-fix"; mode = "term"; }
@@ -83,6 +84,13 @@ in
   my.packages = with pkgs; [
     steam-setup
     protonup-qt mangohud winetricks steam-run
-    prismlauncher temurin-bin jdk8         # Minecraft; Feather/Fabric via Modrinth
+    # Minecraft:
+    #  - Prism Launcher: every version, Fabric/Forge/NeoForge/Quilt, modpacks
+    #    from Modrinth and CurseForge, Microsoft login. Brings its own Java
+    #    25/21/17/8, so any Minecraft version runs with no setup.
+    #  - Lunar Client: the PvP/performance client (FPS boost, built-in mods,
+    #    cosmetics). It downloads its own Java on first start.
+    prismlauncher lunar-client
+    temurin-bin jdk8                       # plain Java, for servers and other tools
   ];
 }
