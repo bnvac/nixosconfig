@@ -16,6 +16,11 @@ anytime.
   `wallpapers`, `rice`, `backup`, `tidy`, `site-push`, `neb-*`, etc.).
 
 <!-- MEMORY_UPDATE_START -->
+### Update: 2026-12-12
+* **Decisions/Changes**: Laptop lost *.home.arpa / server apps. Ben's diagnostics: Tailscale fine (server active, direct), VPN none, level Open, but /var/lib/dns-guard/took-over present and resolv.conf = Comcast DNS. Root cause: dns-guard latched. Once it set --accept-dns=false, its recovery test (dig @100.100.100.100) can't succeed while tailnet DNS is off, so it never handed back. Fix: while took-over, every 5 min actually set --accept-dns=true, test real lookups, keep on if they work (notify "Home DNS back"), else back off and re-touch the flag. Stub-tested both outcomes.
+* **Known Bugs/Gaps**: Laptop settings.local.nix has no homelabServer, so no Self-hosted menu entries (set homelabServer = "server"). Tailscale CLI 1.104.6 vs daemon 1.104.5 (daemon not restarted after an update; harmless). Unknown why the server's DNS failed originally (server reboot/rebuild most likely).
+<!-- MEMORY_UPDATE_END -->
+<!-- MEMORY_UPDATE_START -->
 ### Update: 2026-12-11
 * **Decisions/Changes**: Minecraft: added Lunar Client (`lunar-client`, binary `lunarclient`, unfree AppImage wrapped with appimageTools, so its self-downloaded JRE runs in an FHS env) next to Prism Launcher in the gaming module; Games menu entry; added to the tunnel "games" class. Prism's nixpkgs wrapper already bundles JDK 25/21/17/8, so every MC version works with no Java setup; temurin-bin + jdk8 kept as plain Java for servers/tools. Both built, and both launched on Xvfb to their main window (Prism first-run wizard; Lunar "Home - Lunar Client" login screen).
 * **Known Bugs/Gaps**: Only on with the gaming module (`mod on gaming`). Lunar's launcher is pinned to the nixpkgs version (3.6.11) and can't self-update from the read-only store; if Lunar ever says the launcher is too old, a channel update (`rebuild --upgrade`) brings the newer one. Login/gameplay not testable here.
