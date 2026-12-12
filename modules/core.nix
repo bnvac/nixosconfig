@@ -376,7 +376,7 @@ let
     ai_model() {
       if ! command -v ollama >/dev/null 2>&1; then
         gum style --border normal --padding "0 1" \
-          "Local models need a GPU: the 'assistant' module on a desktop (or settings localAI = true)." \
+          "Local models come with the 'ai' module (any machine) or 'assistant' (desktop with a GPU): mod on ai, then rebuild." \
           "Without one, Neb uses an API brain — set the key in Neb's dashboard."
         gum confirm "Open Neb's dashboard now?" && neb_dash
         return

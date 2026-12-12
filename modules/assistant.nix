@@ -63,15 +63,10 @@ let
   });
 in
 {
+  imports = if isDesktop then [ ../shared/ollama.nix ] else [ ];   # Ollama itself
+
   # ── local model stack — desktop only (the laptop uses an API brain) ────────
-  # AMD/Intel: Vulkan, not ROCm — many Radeon cards (the RX 6700 series, for
-  # one) aren't supported ROCm targets, and Ollama then silently falls back to
-  # the CPU, which makes replies crawl. Vulkan runs on the stock Mesa driver.
-  services.ollama = lib.mkIf isDesktop {
-    enable = true;
-    package = if s.gpu == "nvidia" then pkgs.ollama-cuda else pkgs.ollama-vulkan;
-    environmentVariables = lib.mkIf (s.gpu != "nvidia") { OLLAMA_VULKAN = "1"; };
-  };
+  # (Ollama: shared/ollama.nix, also pulled in by the `ai` module.)
   services.open-webui = lib.mkIf isDesktop {
     enable = true; port = 8088; openFirewall = false;
     environment = { OLLAMA_API_BASE_URL = "http://127.0.0.1:11434"; WEBUI_AUTH = "False"; };

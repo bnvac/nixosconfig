@@ -69,6 +69,22 @@ if [ "$status" -eq 0 ] && [ "$action" = switch ] && [ -n "$old_sys" ]; then
   fi
 fi
 
+# Tailscale: NixOS doesn't restart tailscaled on switch (that would cut you off
+# mid-update), so after a Tailscale update the old daemon keeps running next to
+# the new `tailscale` command ("client version != tailscaled server version")
+# and new fixes don't apply. Restart it once the switch is done. A second or
+# two offline on the tailnet; an SSH session over it reconnects.
+if [ "$status" -eq 0 ] && [ "$action" = switch ] && command -v tailscale >/dev/null \
+   && systemctl is-active -q tailscaled 2>/dev/null; then
+  cli=$(tailscale version 2>/dev/null | head -n1 || true)
+  daemon=$(tailscale status --json 2>/dev/null | jq -r '.Version // empty' || true)
+  cli=${cli%%-*}; daemon=${daemon%%-*}
+  if [ -n "$cli" ] && [ -n "$daemon" ] && [ "$cli" != "$daemon" ]; then
+    echo ":: Tailscale updated ($daemon → $cli): restarting tailscaled"
+    sudo systemctl restart tailscaled || echo ":: couldn't restart tailscaled — run: sudo systemctl restart tailscaled"
+  fi
+fi
+
 # Bring up user services that modules added (intraweb, printer alerts, …).
 if [ "$status" -eq 0 ] && [ "$action" = switch ] && [ "$(id -u)" -ne 0 ]; then
   systemctl --user daemon-reload 2>/dev/null || true

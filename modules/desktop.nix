@@ -75,7 +75,7 @@ let
     modules = lib.filter (m: builtins.pathExists (../modules + "/${m.id}.nix")) [
       { id = "gaming"; title = "Gaming"; desc = "Steam (Windows games too), Minecraft, controllers"; }
       { id = "devtools"; title = "Code"; desc = "Git, editors, debuggers, fast builds, new-project templates"; }
-      { id = "ai"; title = "AI"; desc = "Claude: the desktop app and Claude Code"; }
+      { id = "ai"; title = "AI"; desc = "Claude app + Claude Code, local models (Ollama), Unsloth Studio"; }
       { id = "ee"; title = "Electronics & CAD"; desc = "KiCad, Arduino/ESP32/Pico, FreeCAD, slicers"; }
       { id = "extras"; title = "More apps"; desc = "Discord, Slack, music, ebooks, torrents, Chromium"; }
       { id = "privacy"; title = "Proton & Tor"; desc = "Proton Mail/Pass, Tor Browser, Tor for everything"; }
