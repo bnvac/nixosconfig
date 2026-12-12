@@ -758,9 +758,21 @@ in
       }
       while sleep 20; do
         if [ -e "$off" ]; then
-          # We switched it off: back on once the tailnet's DNS answers again.
-          if running && dig +time=2 +tries=1 +short @100.100.100.100 example.com A 2>/dev/null | grep -qE '^[0-9.]+$'; then
-            tailscale set --accept-dns=true && rm -f "$off" && echo "tailnet DNS answers again: using it"
+          # We switched it off: hand back once the tailnet's DNS works again.
+          # While it's off, Tailscale's own resolver isn't set up to answer, so
+          # just asking it can stay "no" forever (that left laptops stuck on
+          # the Wi-Fi's DNS, without the *.home.arpa names). So every 5
+          # minutes, actually switch it back on and test real lookups; still
+          # broken → off again (a few seconds' blip, then normal DNS).
+          running || continue
+          (( $(date +%s) - $(stat -c %Y "$off") >= 300 )) || continue
+          tailscale set --accept-dns=true
+          sleep 4
+          if names || { sleep 3; names; }; then
+            rm -f "$off"; echo "tailnet DNS answers again: using it"
+            tell "Home DNS back" "Your home server's names (*.home.arpa) work again."
+          else
+            tailscale set --accept-dns=false; touch "$off"
           fi
           continue
         fi
