@@ -26,6 +26,21 @@
 # ~/.local/bin and ~/.npm-global/bin come first on PATH (core.nix), so the
 # self-updated copy is always the one that runs.
 #
+# Local models (Ollama, shared/ollama.nix — GPU if you have one, else CPU):
+#   ai-local   pick an installed model and chat with it in a terminal; with
+#              none installed it offers to download qwen3.5:4b (3.3 GB).
+#   ollama     the CLI: `ollama pull <model>`, `ollama list`, `ollama ps`.
+#   Bigger models / point Neb at one: `modtui` → AI model.
+#
+# Unsloth Studio — fine-tune / train your own models in a web UI
+# (http://127.0.0.1:8888), export to GGUF and run them in Ollama.
+#   unsloth-studio   first run: Unsloth's official installer into
+#              ~/.unsloth/studio (several GB: Python, PyTorch for your GPU —
+#              CUDA on NVIDIA, ROCm on AMD via /dev/kfd). It updates itself:
+#              `unsloth studio update`. Then starts it and opens the browser.
+#              Training needs a real GPU (NVIDIA, or Radeon RX 7000/9000);
+#              without one it still runs, but only for inference/export.
+#
 # Menu: Code & engineering → Claude Code / Freebuff asks which project to
 # open it in.
 { pkgs, ... }:
@@ -84,14 +99,70 @@ let
       exec st -e sh -c '"$1"; exec "''${SHELL:-sh}"' sh "$agent"
     '';
   };
+  # Chat with a local model: pick one, open it in a terminal.
+  aiLocal = pkgs.writeShellApplication {
+    name = "ai-local";
+    runtimeInputs = with pkgs; [ coreutils gnused gawk larbs-dmenu libnotify ];
+    text = ''
+      default=qwen3.5:4b
+      models=$(ollama list 2>/dev/null | awk 'NR>1 {print $1}' || true)
+      if [ -z "$models" ]; then
+        ans=$(printf 'Download %s (3.3 GB)\nCancel\n' "$default" | dmenu -i -p "No local models yet.") || exit 0
+        case "$ans" in Download*) ;; *) exit 0 ;; esac
+        # shellcheck disable=SC2016  # expanded by the inner sh, on purpose
+        exec st -t "ollama" -e sh -c 'ollama pull "$1" && exec ollama run "$1"; echo; echo "Download failed (offline? is ollama running: systemctl status ollama)"; read -r _' sh "$default"
+      fi
+      m=$(printf '%s\n' "$models" | dmenu -i -l 10 -p "Chat with which local model?") || exit 0
+      [ -n "$m" ] || exit 0
+      exec st -t "ollama $m" -e ollama run "$m"
+    '';
+  };
+  # Unsloth Studio: install on first run (their installer, like Claude Code's),
+  # then serve on localhost and open it. Build tools are for its llama.cpp
+  # (GGUF export); rocminfo lets it pick the right AMD GPU target.
+  unslothStudio = pkgs.writeShellApplication {
+    name = "unsloth-studio";
+    runtimeInputs = with pkgs; [ curl coreutils gnugrep gnused gawk git cmake gcc gnumake pkg-config
+                                 pciutils rocmPackages.rocminfo xdg-utils libnotify ];
+    text = ''
+      home=''${UNSLOTH_STUDIO_HOME:-$HOME/.unsloth/studio}
+      bin="$HOME/.local/bin/unsloth"
+      port=''${UNSLOTH_PORT:-8888}
+      if [ ! -x "$bin" ]; then
+        echo "unsloth-studio: first run — installing Unsloth Studio into $home (several GB) …"
+        # Theirs, as documented; no autostart service (we start it below), no apt.
+        if ! curl -fsSL https://unsloth.ai/install.sh | UNSLOTH_SKIP_AUTOSTART=1 sh || [ ! -x "$bin" ]; then
+          echo "unsloth-studio: install failed (offline? out of disk?). Run it again to retry."
+          read -r -p "Enter to close" _ || true
+          exit 1
+        fi
+      fi
+      if curl -fs -o /dev/null --max-time 2 "http://127.0.0.1:$port"; then
+        xdg-open "http://127.0.0.1:$port" >/dev/null 2>&1 &
+        exit 0
+      fi
+      ( for _ in $(seq 120); do
+          sleep 1
+          curl -fs -o /dev/null --max-time 2 "http://127.0.0.1:$port" && { xdg-open "http://127.0.0.1:$port" >/dev/null 2>&1; exit 0; }
+        done ) &
+      echo "Unsloth Studio on http://127.0.0.1:$port — close this window to stop it."
+      exec "$bin" studio -H 127.0.0.1 -p "$port"
+    '';
+  };
 in
 {
-  my.packages = [ pkgs.claude-desktop claude freebuff agentHere pkgs.nodejs ];
-  users.users.${s.username}.extraGroups = [ "kvm" ];    # Cowork's VM
+  imports = [ ../shared/ollama.nix ];
+  # PyTorch's ROCm/CUDA wheels (Unsloth) load these through nix-ld.
+  programs.nix-ld.libraries = with pkgs; [ libdrm numactl elfutils zlib ];
+  users.users.${s.username}.extraGroups = [ "kvm" "render" ];   # Cowork's VM; /dev/kfd (AMD compute)
+  my.packages = [ pkgs.claude-desktop claude freebuff agentHere aiLocal unslothStudio pkgs.nodejs ];
 
   my.menu."AI" = [
     { label = "Claude (desktop app: Chat, Cowork, Code)"; run = "claude-desktop"; }
     { label = "Claude Code in a terminal (pick a project)"; run = "agent-here claude"; }
     { label = "Freebuff — free coding agent (pick a project)"; run = "agent-here freebuff"; }
+    { label = "Local AI chat (Ollama, offline)"; run = "ai-local"; }
+    { label = "Local AI: download / change models"; run = "st -e modtui"; }
+    { label = "Unsloth Studio — fine-tune your own models"; run = "st -t unsloth -e unsloth-studio"; }
   ];
 }

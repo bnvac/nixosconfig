@@ -16,6 +16,12 @@ anytime.
   `wallpapers`, `rice`, `backup`, `tidy`, `site-push`, `neb-*`, etc.).
 
 <!-- MEMORY_UPDATE_START -->
+### Update: 2026-12-12 (Ollama + Unsloth in ai; tailscaled restart)
+* **Decisions/Changes**: Ollama config moved to `shared/ollama.nix` (outside modules/ so the picker ignores it); imported by `ai` (always) and `assistant` (desktop) — import-by-path dedupes. Backend: nvidia→cuda, none→CPU, else vulkan. `ai-local` (dmenu pick → `ollama run` in st; offers qwen3.5:4b when empty). `unsloth-studio`: first run pipes Unsloth's official installer (UNSLOTH_SKIP_AUTOSTART=1) into ~/.unsloth/studio, then `unsloth studio -H 127.0.0.1 -p 8888` + opens browser. ai adds nix-ld libdrm/numactl/elfutils/zlib and `render` group for ROCm wheels. `rebuild` restarts tailscaled after switch when CLI ≠ daemon version.
+* **Known Bugs/Gaps**: Unsloth on AMD only tested by stubs (ROCm wheels via nix-ld unverified on real hardware; its installer skips apt-only optional deps on NixOS). Training needs RX 7000/9000 or NVIDIA. homelabServer still unset on the laptop.
+<!-- MEMORY_UPDATE_END -->
+
+<!-- MEMORY_UPDATE_START -->
 ### Update: 2026-12-12
 * **Decisions/Changes**: Laptop lost *.home.arpa / server apps. Ben's diagnostics: Tailscale fine (server active, direct), VPN none, level Open, but /var/lib/dns-guard/took-over present and resolv.conf = Comcast DNS. Root cause: dns-guard latched. Once it set --accept-dns=false, its recovery test (dig @100.100.100.100) can't succeed while tailnet DNS is off, so it never handed back. Fix: while took-over, every 5 min actually set --accept-dns=true, test real lookups, keep on if they work (notify "Home DNS back"), else back off and re-touch the flag. Stub-tested both outcomes.
 * **Known Bugs/Gaps**: Laptop settings.local.nix has no homelabServer, so no Self-hosted menu entries (set homelabServer = "server"). Tailscale CLI 1.104.6 vs daemon 1.104.5 (daemon not restarted after an update; harmless). Unknown why the server's DNS failed originally (server reboot/rebuild most likely).
