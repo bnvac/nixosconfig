@@ -221,7 +221,7 @@ It listens only on this machine and your tailnet — the firewall never opens po
 |---|---|
 | `modtui` | TUI: onboarding, modules, settings, AI model (with download bar), update |
 | `menu setup` | this machine's settings (you, hostname, timezone, laptop/desktop, graphics) → `settings.local.nix`; `menu setup set KEY VALUE` changes one |
-| `rebuild` (`nrs`) | apply your config + update your own git apps (seconds when nothing is new), live progress bar. `--upgrade` also moves to the newest NixOS packages — normally pre-built for you weekly in the background; `--no-update` just applies config |
+| `rebuild` | apply your config + update your own git apps (seconds when nothing is new), live progress bar. `--upgrade` also moves to the newest NixOS packages — normally pre-built for you weekly in the background; `--no-update` just applies config |
 | `update-mine` | move your git-built apps (neb, backoffice, intraweb, slowtyper + `gitApps`) to their latest commit, and the Claude desktop app to its newest release, only if it builds; runs daily too. `--status` to just look |
 | `debloat` | what's using space, and clean it; `debloat junk` finds old build folders (target/, node_modules/…) in projects you haven't touched for a month; `debloat remove <app>` drops an app from every module, or uninstalls a Flatpak by id (`org.gimp.GIMP`) and trims runtimes nothing else uses |
 | `menu update` | update /etc/nixos from git + rebuild (`autoUpdate = true` does it weekly). Every 6 hours (on mains power, at idle priority) the update is fetched and built in the background (`nix2-prebuild`), so `menu update` usually just switches. Your own edits there are kept: committed locally first and put back on top of the update; if one clashes, nothing changes and it names the file. `nix2-pull --mine` lists them |
@@ -230,7 +230,7 @@ It listens only on this machine and your tailnet — the firewall never opens po
 | `menu rollback` | go back to an earlier system version if an update broke something (Enter = the one before); menu: System → Roll back |
 | `menu new` | start a project in `~/projects` with its tools ready — Rust, Python, C/C++, Go, Node, a microcontroller board (PlatformIO: Pico, ESP32, Arduino) or MicroPython: shell.nix + direnv + git + `just` commands (`just watch` reruns on every save, `just flash` for boards) |
 | `menu serial` | pick a plugged-in board by name and see its serial output (reconnects when you reflash) |
-| `nixmenu` | this system's actions by category — **Super+Alt+Space** (Backspace = back, Esc = close). Add/hide/reorder with `menu` in your settings, or `~/.config/nixmenu/menu` (no rebuild) |
+| `menu` | this system's actions by category — **Super+Alt+Space** (Backspace = back, Esc = close). Add/hide/reorder with `menu` in your settings, or `~/.config/nixmenu/menu` (no rebuild) |
 | `mykeys` | your keybind cheat sheet — **Super+Alt+F1** |
 | `apps` | every app, by category — **Super+Alt+a** |
 | `audio` | pick output/mic device (speakers, headset, Bluetooth, HDMI), volume, mute — **Super+Alt+v** |
@@ -302,7 +302,7 @@ It listens only on this machine and your tailnet — the firewall never opens po
 - **Neighborhood (intraweb)**: joins the LAN's neighborhood web at login — a
   dashboard on `:8420`, with pages, files, signed mail and channels, no server
   and no internet. Your identity is a key in `~/.intraweb`; copy that folder to
-  stay yourself on another machine. nixmenu → Network & privacy → **Neighborhood** opens it. To host
+  stay yourself on another machine. menu → Network & privacy → **Neighborhood** opens it. To host
   a hub (claims `intranet.local`), run `sudo intraweb up --hub` by hand.
 - **Backups**: the `backups` module takes daily restic snapshots of `~` and
   `/etc/nixos` to the drive at `backupRepo` (settings). Set it up once — plug in
@@ -352,7 +352,7 @@ modules/core.nix      always on: boot, network, user, audio, shell, updates
 modules/*.nix         one feature each (table above)
 mods/<name>           an empty file = that module is on by default
 pkgs/default.nix      everything built from source (dwm/st/dmenu, nix2, …)
-pkgs/nix2/          `nix2`: menu, doctor, rollback, game mode, new,
+pkgs/nix2/          `menu`: menu, doctor, rollback, game mode, new,
                       serial, printer alerts — one small Rust program
 pkgs/scripts/         the smaller tools (rebuild, setup, debloat, screenshot…)
 pkgs/tracked.nix      which commit every git-built app uses

@@ -1,32 +1,30 @@
-# browser-sync — move your OWN browser bookmarks and saved passwords between
-# your two machines, without any live/cloud bookmark sync.
+# browser-sync — your bookmarks, the same on every machine, over the tailnet.
 #
-#   browser-sync                 export bookmarks, then import the other machine's
-#   browser-sync export          write ~/Sync/browser/bookmarks-<host>.html from
-#                                Firefox + Chromium (Syncthing carries it over)
-#   browser-sync import [FILE…]  merge bookmark export(s) back into both browsers
-#                                (default: every bookmarks-*.html in ~/Sync/browser
-#                                 that isn't this machine's own)
+#   browser-sync                 sync now (a timer does this every 2 minutes,
+#                                and new links from your other machines land
+#                                in Brave the moment it isn't open)
+#   browser-sync apply           just put the synced set into closed browsers
+#                                (the `brave` launcher runs this before it starts)
+#   browser-sync export          the synced set as ~/Sync/browser/bookmarks-<host>.html
+#   browser-sync import FILE…    add the links in an HTML export (another browser)
 #   browser-sync passwords       add browser-exported password CSVs to Proton Pass
 #   browser-sync passwords --shred   shred them after importing in the Pass app
 #
-# Why it works this way:
-#   Bookmarks  — a plain Netscape HTML export is the one format every browser
-#                reads and writes, so we never touch a live sync service. The
-#                file rides the existing Syncthing ~/Sync folder to the other
-#                machine; `import` unions it into whatever's there now.
-#   Passwords  — Proton Pass is the password sync (its own encrypted vault, on
-#                every device once you sign in). This command only feeds it:
-#                you export from each browser's own Passwords screen (a
-#                deliberate click, the browser's own code writes the CSV), and
-#                this adds those logins with `pass-cli` (or tells you how to
-#                import the file in the Pass app) and then shreds it. No
-#                plaintext ever reaches the Sync folder, and this never reads a
-#                browser's encrypted password store itself.
+# How bookmarks sync:
+#   Each machine keeps the whole set with a time per link and drops it in
+#   ~/Sync/browser; Syncthing carries it to your other machines, only inside
+#   your tailnet. Newest change wins — add, rename, move or delete on any
+#   machine and the others follow. If two machines disagree about a link (one
+#   deleted it while the other changed or re-added it), the link is kept:
+#   a conflict never costs you a bookmark. Brave/Chromium/Chrome and Firefox
+#   all take part. A browser that's open is updated after it closes (it would
+#   overwrite the file otherwise); Firefox picks the set up at its next start.
+#   Passwords are NOT synced here — that's Proton Pass.
 #
-# Firefox must be CLOSED for an import (its HTML import replaces all bookmarks,
-# so we import the union; if it's open we skip it and tell you). Chromium may
-# stay open but you'll see the new bookmarks after its next restart.
+# Passwords: Proton Pass is the password sync. You export from each browser's
+# own Passwords screen; `browser-sync passwords` adds those logins with
+# `pass-cli` (or tells you how to import the file in the Pass app) and shreds
+# the CSV. No plaintext ever reaches the Sync folder.
 
 import html
 import json
@@ -41,7 +39,7 @@ import time
 from pathlib import Path
 
 HOME = Path.home()
-HOST = os.uname().nodename
+HOST = os.environ.get("BROWSER_SYNC_HOST") or os.uname().nodename
 SYNC_DIR = Path(os.environ.get("BROWSER_SYNC_DIR", HOME / "Sync" / "browser"))
 # passwords never go near Sync — this is a local-only hand-off folder
 PW_INBOX = HOME / ".local" / "share" / "browser-sync" / "passwords-in"
@@ -386,18 +384,183 @@ def read_html(path):
     return tree
 
 
-# ── collect / apply ─────────────────────────────────────────────────────────
-def collect_local():
+# ── the synced set ──────────────────────────────────────────────────────────
+# Every link is one entry, keyed by URL:
+#   {"t": title, "p": [root, folder, …], "ts": when it last changed,
+#    "del": true for a deleted link, "seen": (deletes) the version it deleted}
+# Each machine keeps the whole set (~/.local/state/browser-sync/state.json) and
+# publishes it as ~/Sync/browser/state-<host>.json; Syncthing carries it over
+# the tailnet. Merging two sets, per link:
+#   · newest change wins (title, folder, deleted or not);
+#   · a delete only wins if the machine that deleted it had seen the latest
+#     version — if another machine changed or re-added it meanwhile, that's a
+#     conflict and the link is KEPT (a link is never lost to a conflict).
+LOCAL = Path(os.environ.get("XDG_STATE_HOME", HOME / ".local" / "state")) / "browser-sync"
+STATE_FILE = LOCAL / "state.json"            # this machine's merged set
+SNAP_FILE = LOCAL / "seen.json"              # what each browser profile held last run
+TOMBSTONE_DAYS = 120                         # forget deletes after this long
+
+
+def load_json(path, default):
+    try:
+        return json.loads(Path(path).read_text())
+    except Exception:
+        return default
+
+
+def save_json(path, data):
+    """Write only when it changed (the published file sits in a watched folder:
+    rewriting it every run would retrigger the sync forever)."""
+    path = Path(path)
+    text = json.dumps(data, indent=1, sort_keys=True)
+    try:
+        if path.read_text() == text:
+            return
+    except OSError:
+        pass
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name("." + path.name + ".tmp")
+    tmp.write_text(text)
+    os.replace(tmp, path)
+
+
+def flatten(tree):
+    """tree → {url: {"t": title, "p": [root, folders…]}}"""
+    out = {}
+
+    def walk(f, path):
+        for url, title in f.links.items():
+            out.setdefault(url, {"t": title, "p": list(path)})
+        for name, sub in f.folders.items():
+            walk(sub, path + [name])
+
+    for rk in ROOTS:
+        walk(tree[rk], [rk])
+    return out
+
+
+def unflatten(entries):
     tree = new_tree()
-    src = []
-    for prof in firefox_profiles():
-        if read_firefox(prof, tree):
-            src.append(f"Firefox ({prof.name})")
+    for url in sorted(entries, key=lambda u: (entries[u]["p"], entries[u]["t"].lower(), u)):
+        e = entries[url]
+        p = e.get("p") or ["other"]
+        root = p[0] if p[0] in ROOTS else "other"
+        tree[root].path(p[1:]).add_link(url, e.get("t") or url)
+    return tree
+
+
+def same(a, b):
+    return a.get("t") == b.get("t") and list(a.get("p") or []) == list(b.get("p") or [])
+
+
+def pick(a, b):
+    """Merge two versions of one link (see the rules above)."""
+    if a is None:
+        return b
+    if b is None:
+        return a
+    ad, bd = a.get("del", False), b.get("del", False)
+    if ad != bd:
+        dead, live = (a, b) if ad else (b, a)
+        if dead["ts"] > live["ts"] and dead.get("seen", 0) >= live["ts"]:
+            return dead
+        return live                                  # re-added / changed elsewhere: keep it
+    # both live or both deleted: newest wins (ties: a stable choice)
+    return max(a, b, key=lambda e: (e["ts"], json.dumps(e, sort_keys=True)))
+
+
+def merge_sets(dst, src):
+    changed = False
+    for url, e in src.items():
+        if not isinstance(e, dict) or "ts" not in e:
+            continue
+        got = pick(dst.get(url), e)
+        if got is not dst.get(url) and got != dst.get(url):
+            dst[url] = got
+            changed = True
+    return changed
+
+
+def live(entries):
+    return {u: e for u, e in entries.items() if not e.get("del")}
+
+
+# ── browser profiles: read the set / write the set ──────────────────────────
+def profiles():
+    """[(key, kind, path, base)] for every Chromium-family and Firefox profile."""
+    out = []
     for base in CHROMIUM_DIRS:
         for prof in chromium_profile_dirs(base):
-            if read_chromium(prof, tree):
-                src.append(f"{base.name}/{prof.name}")
-    return tree, src
+            out.append((f"{base.name}/{prof.name}", "chromium", prof, base))
+    for prof in firefox_profiles():
+        out.append((f"firefox/{prof.name}", "firefox", prof, prof))
+    return out
+
+
+def read_profile(kind, prof):
+    tree = new_tree()
+    ok = read_chromium(prof, tree) if kind == "chromium" else read_firefox(prof, tree)
+    return flatten(tree) if ok else None
+
+
+def running(kind, base):
+    return chromium_running(base) if kind == "chromium" else firefox_running(base)
+
+
+def chromium_data(prof, tree):
+    """The Bookmarks JSON this profile would hold with exactly `tree`."""
+    bm = prof / "Bookmarks"
+    try:
+        data = json.loads(bm.read_text(errors="replace")) if bm.exists() else {}
+    except Exception:
+        data = {}
+    roots = data.setdefault("roots", {})
+    tree = {r: tree[r] for r in ROOTS}
+    if "bookmark_menu" not in roots:               # most Chromiums: no menu root
+        other = Folder(ROOT_TITLE["other"])
+        other.merge(tree["other"])
+        other.merge(tree["menu"])
+        tree["other"], tree["menu"] = other, Folder(ROOT_TITLE["menu"])
+    counter = [100]
+    name_for = {"toolbar": "Bookmarks bar", "menu": "Bookmarks menu", "other": "Other bookmarks"}
+    ckey = {"toolbar": "bookmark_bar", "menu": "bookmark_menu", "other": "other"}
+    for rk in ROOTS:
+        if rk == "menu" and "bookmark_menu" not in roots:
+            continue
+        node = _ch_node(tree[rk], counter)
+        node["name"] = name_for[rk]
+        roots[ckey[rk]] = node
+    data.pop("checksum", None)                     # Chromium recomputes it
+    return data
+
+
+def as_browser_sees(kind, prof, entries):
+    """`entries` as this profile would read them back (Chromium folds the menu
+    root into Other bookmarks), so a written profile isn't seen as changed."""
+    if kind != "chromium":
+        return {u: {"t": e["t"], "p": list(e["p"])} for u, e in entries.items()}
+    tree = new_tree()
+    for key, node in chromium_data(prof, unflatten(entries)).get("roots", {}).items():
+        rk = CH_ROOT.get(key)
+        if rk and isinstance(node, dict):
+            _ch_walk(node, tree[rk])
+    return flatten(tree)
+
+
+def write_profile(kind, prof, entries):
+    if kind == "chromium":
+        bm = prof / "Bookmarks"
+        if bm.exists():
+            shutil.copy2(bm, bm.with_suffix(".bak"))
+        tmp = bm.with_suffix(".tmp")
+        tmp.write_text(json.dumps(chromium_data(prof, unflatten(entries)), indent=2))
+        os.replace(tmp, bm)
+    else:                                          # Firefox imports it (replacing all) at next start
+        html_path = prof / "bookmarks.html"
+        if html_path.exists():
+            shutil.copy2(html_path, html_path.with_suffix(".html.bak"))
+        write_html(unflatten(entries), html_path)
+        set_ff_import_pref(prof)
 
 
 def count(tree):
@@ -406,94 +569,112 @@ def count(tree):
     return sum(c(tree[r]) for r in ROOTS)
 
 
-def signature(tree):
-    """A stable fingerprint of a tree's (root, url) set, to tell whether a
-    merge would actually change a browser — so login re-runs stay no-ops."""
-    out = []
-
-    def walk(f, rk):
-        for url in f.links:
-            out.append((rk, url))
-        for sub in f.folders.values():
-            walk(sub, rk)
-
-    for rk in ROOTS:
-        walk(tree[rk], rk)
-    return frozenset(out)
+# ── one sync pass ────────────────────────────────────────────────────────────
+def notify(title, body):
+    if have("notify-send"):
+        subprocess.run(["notify-send", "-a", "Bookmarks", "-i", "bookmark-new", title, body],
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
-def do_export():
-    tree, src = collect_local()
-    if not src:
-        print("browser-sync: found no Firefox or Chromium bookmarks to export.")
-        return 1
-    out = SYNC_DIR / f"bookmarks-{HOST}.html"
-    write_html(tree, out)
-    print(f"browser-sync: exported {count(tree)} bookmarks from {', '.join(src)}")
-    print(f"             → {out}  (Syncthing will carry it to the other machine)")
-    return 0
+def sync(quiet=False, apply_only=False):
+    now = time.time()
+    state = load_json(STATE_FILE, {})
+    seen = load_json(SNAP_FILE, {})
+    first = not STATE_FILE.exists()
+    say = (lambda *a: None) if quiet else print
 
+    # 1. What changed in this machine's browsers since last time.
+    current = {}
+    for key, kind, prof, base in profiles():
+        got = read_profile(kind, prof)
+        if got is not None:
+            current[key] = (kind, prof, base, got)
+    changes = 0
+    for key, (kind, prof, base, now_set) in current.items():
+        before = seen.get(key)
+        if before is None:
+            before = {} if first else None         # a profile we've never read: only adds
+        for url, e in now_set.items():
+            old = state.get(url)
+            if old and not old.get("del") and same(old, e):
+                continue                           # already what the set says
+            if before is not None and url in before and same(before[url], e):
+                continue                           # unchanged here; the set moved on elsewhere
+            state[url] = {"t": e["t"], "p": e["p"], "ts": now}
+            changes += 1
+        for url in (before or {}):
+            if url not in now_set and url in state and not state[url].get("del"):
+                state[url] = {"del": True, "ts": now, "seen": state[url]["ts"],
+                              "t": state[url].get("t", ""), "p": state[url].get("p", [])}
+                changes += 1
 
-def do_import(files):
-    if not files:
-        if not SYNC_DIR.exists():
-            print(f"browser-sync: nothing to import — {SYNC_DIR} doesn't exist yet.")
-            print("             Run `browser-sync export` on your other machine first.")
-            return 1
-        files = [p for p in sorted(SYNC_DIR.glob("bookmarks-*.html"))
-                 if p.name != f"bookmarks-{HOST}.html"]
-    files = [Path(f) for f in files]
-    files = [f for f in files if f.exists()]
-    if not files:
-        print("browser-sync: no bookmark export files to import.")
-        return 1
+    # 2. Merge every other machine's set (and any Syncthing conflict copies).
+    incoming = 0
+    if SYNC_DIR.exists():
+        for f in sorted(SYNC_DIR.glob("state-*.json")):
+            if f.name == f"state-{HOST}.json":
+                continue
+            if merge_sets(state, load_json(f, {})):
+                incoming += 1
+        for f in sorted(SYNC_DIR.glob(f"state-{HOST}.sync-conflict-*.json")):
+            merge_sets(state, load_json(f, {}))
+            f.unlink(missing_ok=True)
 
-    incoming = new_tree()
-    for f in files:
-        merge_trees(incoming, read_html(f))
-    print(f"browser-sync: importing {count(incoming)} bookmarks from {', '.join(f.name for f in files)}")
+    # 3. Forget old deletes; save and publish.
+    cutoff = now - TOMBSTONE_DAYS * 86400
+    state = {u: e for u, e in state.items() if not (e.get("del") and e["ts"] < cutoff)}
+    save_json(STATE_FILE, state)
+    if not apply_only:
+        save_json(SYNC_DIR / f"state-{HOST}.json", state)
 
-    # Chromium: merge straight into its JSON (reuses existing, adds the new).
-    done = []
-    for base in CHROMIUM_DIRS:
-        profs = chromium_profile_dirs(base)
-        if profs and chromium_running(base):
-            print(f"  · {base.name}: open — new bookmarks appear after you restart it; merging anyway")
-        for prof in profs:
-            existing = new_tree()
-            read_chromium(prof, existing)
-            union = new_tree()
-            merge_trees(union, existing)
-            merge_trees(union, incoming)
-            if signature(union) == signature(existing):
-                continue                       # nothing new for this profile
-            write_chromium(prof, incoming)
-            done.append(f"{base.name}/{prof.name}")
-
-    # Firefox: its HTML import REPLACES everything, so import current ∪ incoming.
-    for prof in firefox_profiles():
-        current = new_tree()
-        read_firefox(prof, current)
-        union = new_tree()
-        merge_trees(union, current)
-        merge_trees(union, incoming)
-        if signature(union) == signature(current):
-            continue                           # already has it all — don't churn
-        if firefox_running(prof):
-            print(f"  · Firefox ({prof.name}): open — skipped. Close Firefox and re-run to import.")
+    # 4. Put the set into every browser that's closed; open ones get it later.
+    want = live(state)
+    wrote, waiting = [], []
+    for key, (kind, prof, base, now_set) in current.items():
+        target = as_browser_sees(kind, prof, want)
+        if target == now_set:
+            seen[key] = now_set
             continue
-        html_path = prof / "bookmarks.html"
-        if html_path.exists():
-            shutil.copy2(html_path, html_path.with_suffix(".html.bak"))
-        write_html(union, html_path)
-        set_ff_import_pref(prof)
-        done.append(f"Firefox ({prof.name})")
+        if running(kind, base):
+            waiting.append(key)
+            seen[key] = now_set                    # what it really holds: no false deletes
+            continue
+        write_profile(kind, prof, want)
+        seen[key] = target if kind == "chromium" else now_set   # Firefox imports at its next start
+        wrote.append(key)
+    save_json(SNAP_FILE, seen)
 
-    if done:
-        print(f"browser-sync: merged into {', '.join(done)}")
-    else:
-        print("             everything was already in sync.")
+    say(f"browser-sync: {len(want)} bookmarks · {changes} changed here · "
+        f"{incoming} machine(s) had news")
+    if wrote:
+        say(f"  updated: {', '.join(wrote)}")
+    if waiting:
+        say(f"  open, updates when closed: {', '.join(waiting)}")
     return 0
+
+
+def do_export_html():
+    """A plain HTML export of the synced set (any browser can import it)."""
+    out = SYNC_DIR / f"bookmarks-{HOST}.html"
+    write_html(unflatten(live(load_json(STATE_FILE, {}))), out)
+    print(f"browser-sync: wrote {out}")
+    return 0
+
+
+def do_import_html(files):
+    """Add the links in Netscape HTML export(s) (another browser, an old
+    machine) to the synced set, then sync."""
+    now = time.time()
+    state = load_json(STATE_FILE, {})
+    added = 0
+    for f in files:
+        for url, e in flatten(read_html(f)).items():
+            if url not in state or state[url].get("del"):
+                state[url] = {"t": e["t"], "p": e["p"], "ts": now}
+                added += 1
+    save_json(STATE_FILE, state)
+    print(f"browser-sync: added {added} bookmarks from {len(files)} file(s)")
+    return sync()
 
 
 FF_PREF = 'user_pref("browser.places.importBookmarksHTML", true);'
@@ -676,17 +857,22 @@ def main(argv):
                     break
                 print(line[2:].rstrip())
         return 0
+    quiet = "--quiet" in argv
+    if cmd in ("sync", "bookmarks", "--quiet"):
+        return sync(quiet)
+    if cmd == "apply":                       # before a browser starts: no publish
+        return sync(quiet, apply_only=True)
     if cmd == "export":
-        return do_export()
+        return do_export_html()
     if cmd == "import":
-        return do_import(argv[1:])
+        files = [Path(f) for f in argv[1:] if not f.startswith("-")]
+        if not files:
+            print("usage: browser-sync import FILE.html…")
+            return 2
+        return do_import_html(files)
     if cmd in ("passwords", "pw"):
         return do_passwords(argv[1:])
-    if cmd in ("bookmarks", "sync"):
-        rc = do_export()
-        do_import([])
-        return rc
-    print(f"browser-sync: unknown command '{cmd}'. Try: export | import | passwords")
+    print(f"browser-sync: unknown command '{cmd}'. Try: sync | apply | export | import FILE | passwords")
     return 2
 
 

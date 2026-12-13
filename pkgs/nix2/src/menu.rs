@@ -30,7 +30,7 @@ use std::os::unix::process::CommandExt;
 use std::process::Command;
 
 const STARTER: &str = "\
-# Your own nixmenu entries (Super+Alt+Space). Changes apply instantly.
+# Your own menu entries (Super+Alt+Space). Changes apply instantly.
 #   Category | Label | command          run it
 #   Category | Label | term: command    run in a terminal, wait for Enter
 #   Category | Label | tty: command     a full-screen terminal program
@@ -218,7 +218,7 @@ pub fn run(args: &[String]) -> i32 {
     }
 
     if menu.entries.is_empty() {
-        eprintln!("nixmenu: no entries ({sysmenu} missing?)");
+        eprintln!("menu: no entries ({sysmenu} missing?)");
         return 1;
     }
 
@@ -449,7 +449,7 @@ fn launch(e: &Entry) -> i32 {
         }
         _ => Command::new("sh").args(["-c", run]).exec(),
     };
-    eprintln!("nixmenu: couldn't start {run}: {err}");
+    eprintln!("menu: couldn't start {run}: {err}");
     1
 }
 

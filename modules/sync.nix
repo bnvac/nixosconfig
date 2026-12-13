@@ -34,6 +34,14 @@ let
   peers = lib.filterAttrs (name: id: id != "" && name != s.hostName) (declared // legacyNew);
   havePeer = peers != { };
   folders = config.my.syncFolders;
+  # `brave`: puts bookmarks from your other machines in first (only when no
+  # Brave window is open — an open Brave would overwrite them), then starts.
+  braveSynced = lib.hiPrio (pkgs.writeShellScriptBin "brave" ''
+    if [ ! -L "$HOME/.config/BraveSoftware/Brave-Browser/SingletonLock" ]; then
+      ${pkgs.coreutils}/bin/timeout 8 ${pkgs.browser-sync}/bin/browser-sync apply --quiet >/dev/null 2>&1 || true
+    fi
+    exec ${pkgs.brave}/bin/brave "$@"
+  '');
   devlinkFolders = lib.concatStringsSep " " (lib.mapAttrsToList (id: path: "${id}=${path}") folders);
 in
 {
@@ -115,29 +123,37 @@ in
     environment = { DEVLINK_FOLDERS = devlinkFolders; DEVLINK_TAILNET = if tailnetOnly then "1" else "0"; };
     serviceConfig = { ExecStart = "${pkgs.devlink}/bin/devlink ui --port 7010"; Restart = "on-failure"; RestartSec = 5; };
   };
-  # Bookmarks: no live sync service. At login (before the browsers start)
-  # `browser-sync` writes this machine's bookmarks to ~/Sync/browser and merges
-  # in whatever the other machine last exported there. Run it by hand too, or
-  # from nixmenu. Passwords are NOT bookmarks — those stay in Proton Pass;
-  # `browser-sync passwords` just feeds each browser's own export into it.
+  # Bookmarks (browser-sync): every machine's set rides ~/Sync/browser over the
+  # tailnet. Synced at login, every 2 minutes, and as soon as another
+  # machine's set arrives; newest change wins, a conflict keeps the link.
+  # Brave gets new links when it isn't open — the `brave` launcher below
+  # applies them right before it starts. Passwords stay in Proton Pass.
   systemd.user.services.browser-sync = {
-    description = "Sync browser bookmarks via an export in ~/Sync";
-    wantedBy = [ "graphical-session.target" ];
+    description = "Sync browser bookmarks between your machines";
     after = [ "syncthing.service" ];
     path = [ "/run/current-system/sw" ];
-    serviceConfig = { Type = "oneshot"; ExecStart = "${pkgs.browser-sync}/bin/browser-sync"; };
+    serviceConfig = { Type = "oneshot"; Nice = 10; ExecStart = "${pkgs.browser-sync}/bin/browser-sync sync --quiet"; };
+  };
+  systemd.user.timers.browser-sync = {
+    wantedBy = [ "timers.target" ];
+    timerConfig = { OnStartupSec = "20s"; OnUnitActiveSec = "2min"; };
+  };
+  systemd.user.paths.browser-sync = {         # another machine's set just arrived
+    wantedBy = [ "default.target" ];
+    pathConfig = { PathChanged = "${home}/Sync/browser"; MakeDirectory = true; };
   };
 
   my.menu."Devices/Sync" = [
     { label = "DeviceLink (send files)"; run = "devlink-window"; }
     { label = "Share my screen (VNC)"; run = "devlink screen"; mode = "term"; }
     { label = "View other screen (VNC)"; run = "devlink view"; }
-    { label = "Sync bookmarks"; run = "browser-sync"; mode = "term"; }
+    { label = "Sync bookmarks now"; run = "browser-sync"; mode = "term"; }
     { label = "Browser passwords → Proton Pass"; run = "browser-sync passwords"; mode = "term"; }
   ];
   my.selfhosted = { "DeviceLink" = "http://127.0.0.1:7010"; "Syncthing" = "http://127.0.0.1:8384"; };
 
   my.packages = [
+    braveSynced
     pkgs.devlink pkgs.browser-sync
     pkgs.x11vnc pkgs.tigervnc          # `devlink screen` / `devlink view`
     # opens the window (the ui service serves it)
