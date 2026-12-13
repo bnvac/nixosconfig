@@ -30,6 +30,9 @@
 #   ai-local   pick an installed model and chat with it in a terminal; with
 #              none installed it offers to download qwen3.5:4b (3.3 GB).
 #   ollama     the CLI: `ollama pull <model>`, `ollama list`, `ollama ps`.
+#   ai-models  get models from Hugging Face: search, paste a link, pick a
+#              size; GGUF ones go straight into Ollama. `ai-models disk` puts
+#              all models on their own partition (see shared/ollama.nix).
 #   Bigger models / point Neb at one: `modtui` → AI model.
 #
 # Unsloth Studio — fine-tune / train your own models in a web UI
@@ -117,6 +120,12 @@ let
       exec st -t "ollama $m" -e ollama run "$m"
     '';
   };
+  aiModels = pkgs.writeShellApplication {
+    name = "ai-models";
+    runtimeInputs = with pkgs; [ gum curl jq gawk gnused gnugrep coreutils util-linux python3Packages.huggingface-hub ];
+    text = builtins.readFile ../pkgs/scripts/ai-models.sh;
+  };
+
   # Unsloth Studio: install on first run (their installer, like Claude Code's),
   # then serve on localhost and open it. Build tools are for its llama.cpp
   # (GGUF export); rocminfo lets it pick the right AMD GPU target.
@@ -155,14 +164,15 @@ in
   # PyTorch's ROCm/CUDA wheels (Unsloth) load these through nix-ld.
   programs.nix-ld.libraries = with pkgs; [ libdrm numactl elfutils zlib ];
   users.users.${s.username}.extraGroups = [ "kvm" "render" ];   # Cowork's VM; /dev/kfd (AMD compute)
-  my.packages = [ pkgs.claude-desktop claude freebuff agentHere aiLocal unslothStudio pkgs.nodejs ];
+  my.packages = [ pkgs.claude-desktop claude freebuff agentHere aiLocal aiModels unslothStudio pkgs.nodejs ];
 
   my.menu."AI" = [
     { label = "Claude (desktop app: Chat, Cowork, Code)"; run = "claude-desktop"; }
     { label = "Claude Code in a terminal (pick a project)"; run = "agent-here claude"; }
     { label = "Freebuff — free coding agent (pick a project)"; run = "agent-here freebuff"; }
     { label = "Local AI chat (Ollama, offline)"; run = "ai-local"; }
-    { label = "Local AI: download / change models"; run = "st -e modtui"; }
+    { label = "Get models from Hugging Face"; run = "ai-models"; mode = "tty"; }
+    { label = "Local AI: point Neb at a model"; run = "st -e modtui"; }
     { label = "Unsloth Studio — fine-tune your own models"; run = "st -t unsloth -e unsloth-studio"; }
   ];
 }

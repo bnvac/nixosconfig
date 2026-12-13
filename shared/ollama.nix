@@ -9,8 +9,20 @@
 #   none        → CPU (works; pick a small model, e.g. qwen3.5:4b)
 #
 # API on http://127.0.0.1:11434 only (not opened in the firewall).
+#
+# Models on their own partition (settings, or just run `ai-models disk`):
+#   aiModelsDir = "/mnt/models";                          # where models live
+#   aiModelsDevice = "/dev/disk/by-uuid/…";               # optional: mount it there
+# Ollama's models go to <dir>/ollama, Hugging Face downloads (Unsloth,
+# transformers, `hf download`) to <dir>/huggingface. Mounted with nofail: a
+# missing disk never stops the machine booting (Ollama just waits for it).
 { pkgs, lib, ... }:
-let s = import ../settings.nix; gpu = s.gpu or "none";
+let
+  s = import ../settings.nix;
+  gpu = s.gpu or "none";
+  dir = s.aiModelsDir or null;
+  dev = s.aiModelsDevice or null;
+  own = dir != null;
 in {
   services.ollama = {
     enable = true;
@@ -18,5 +30,23 @@ in {
               else if gpu == "none" then pkgs.ollama
               else pkgs.ollama-vulkan;
     environmentVariables = lib.mkIf (gpu != "nvidia" && gpu != "none") { OLLAMA_VULKAN = "1"; };
+  } // lib.optionalAttrs own {
+    # A fixed user: files on another partition must keep one owner (the
+    # default throwaway user gets a new id now and then).
+    user = "ollama";
+    models = "${dir}/ollama";
+  };
+
+  fileSystems = lib.mkIf (own && dev != null) {
+    ${dir} = { device = dev; fsType = "auto"; options = [ "nofail" "x-systemd.device-timeout=10s" ]; };
+  };
+  systemd.services.ollama.unitConfig.RequiresMountsFor = lib.mkIf own [ dir ];
+  systemd.tmpfiles.rules = lib.optionals own [
+    "d ${dir}/ollama 0755 ollama ollama -"
+    "d ${dir}/huggingface 0775 ${s.username} users -"
+  ];
+  environment.sessionVariables = lib.mkIf own {
+    HF_HOME = "${dir}/huggingface";
+    AI_MODELS_DIR = dir;
   };
 }
