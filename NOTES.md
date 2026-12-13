@@ -16,6 +16,12 @@ anytime.
   `wallpapers`, `rice`, `backup`, `tidy`, `site-push`, `neb-*`, etc.).
 
 <!-- MEMORY_UPDATE_START -->
+### Update: 2026-12-13 (bookmark sync v2, VPN config sharing, cleanup)
+* **Decisions/Changes**: `sync` module now ON (mods/sync). browser-sync rewritten: per-URL entries {t,p,ts,del,seen}; each host publishes its merged set to ~/Sync/browser/state-<host>.json; newest wins; a delete wins only if `seen` ≥ the live version's ts (else conflict → link kept). Open browsers aren't written (snapshot = what they hold, so no false deletes); `brave` launcher (hiPrio) runs `browser-sync apply` first; user timer 2 min + path unit on ~/Sync/browser; save_json skips unchanged writes (else path-unit loop). VPN: ~/Sync/vpn/<host>.conf + .claims/; detect prefers own, else claims an unclaimed spare; `key_taken` refuses a key another host claimed. Cleanup: nixup → /etc/moore/update (menu update only); binary renamed menu (no nix2/nixmenu/nix2-doctor commands); `nrs` alias, parajynx-vpn rename shim, stale nixmenu.sh comments removed; .gitignore pkgs/*/target/.
+* **Known Bugs/Gaps**: Bookmark sync needs devlink pairing once; without an always-on peer, machines only exchange while both are on. Keyed by URL (same URL in two folders → one). Firefox only re-imports at its next start.
+<!-- MEMORY_UPDATE_END -->
+
+<!-- MEMORY_UPDATE_START -->
 ### Update: 2026-12-13 (Monitors GUI)
 * **Decisions/Changes**: `monitors` (pkgs/scripts/monitors.sh): opens arandr; if the connected-output lines changed, zenity asks "Keep this layout?" → `menu displays save` (new nix2 subcommand → settle(true): autorandr profile nix2-<fnv hash of fingerprint>, + displays-refresh). App launcher entry "Monitors" + Devices menu. `menu displays` presets unchanged (Super+Alt+p).
 * **Known Bugs/Gaps**: arandr itself only tested via stub (Xvfb can't change RandR); real multi-monitor test pending on hardware.

@@ -534,8 +534,8 @@ in
 
   # ── menu: this system's own tools in one small, fast Rust binary ────────
   # the menu, doctor (system check), rollback, game-mode hooks and the
-  # printer watcher. Source in pkgs/nix2; `nixmenu`, `printer-notify` and
-  # `nix2-doctor` are links to it (it picks the tool by the name it's run as).
+  # printer watcher. Source in pkgs/nix2; `printer-notify` is a link to it
+  # (it picks the tool by the name it's run as).
   nix2 = final.rustPlatform.buildRustPackage {
     pname = "nix2"; version = "0.1.0";
     src = final.lib.cleanSourceWith {
@@ -546,12 +546,12 @@ in
     # The patched dmenu (Backspace = back) and st, found first at run time.
     env.NIX2_PATH = final.lib.makeBinPath [ final.larbs-dmenu final.larbs-st final.libnotify ];
     postInstall = ''
-      # `menu` is the name you use; the others are links it recognises.
-      for n in menu nixmenu printer-notify nix2-doctor; do ln -s nix2 $out/bin/$n; done
+      # `menu` is the command (the crate's old name, nix2, isn't one).
+      mv $out/bin/nix2 $out/bin/menu
+      ln -s menu $out/bin/printer-notify
     '';
     meta.mainProgram = "menu";
   };
-  nixmenu         = final.nix2;
   printer-notify  = final.nix2;
 
   # Claude (desktop app: Chat, Cowork and Claude Code) — Anthropic's official

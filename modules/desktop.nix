@@ -11,7 +11,7 @@ let
   kbVariant = s.keyboardVariant or "";
 
   # `dash` (Super+Alt+d) — straight into the menu's Self-hosted section.
-  dash = pkgs.writeShellScriptBin "dash" ''exec ${pkgs.nixmenu}/bin/nixmenu "Self-hosted"'';
+  dash = pkgs.writeShellScriptBin "dash" ''exec ${pkgs.nix2}/bin/menu "Self-hosted"'';
 
   # Your home server's services in this machine's menu (settings.homelabServer).
   # The server (homelab module) publishes them at http://<server>/services.json;
@@ -48,9 +48,9 @@ let
     icon = "web-browser"; categories = [ "Network" ];
   }) config.my.selfhosted;
 
-  # ── nixmenu (Super+Alt+Space): /etc/nixmenu/menu.tsv from every module's
-  # my.menu + settings.nix → menu. pkgs/scripts/nixmenu.sh reads it (plus
-  # ~/.config/nixmenu/menu) and shows it as category → action.
+  # ── the menu (Super+Alt+Space): /etc/nixmenu/menu.tsv from every module's
+  # my.menu + settings.nix → menu. `menu` (pkgs/nix2/src/menu.rs) reads it
+  # (plus ~/.config/nixmenu/menu) and shows it as category → action.
   menuCfg = s.menu or { };
   # Top-level folders, in this order (sub-folders show inside them).
   defaultOrder = [ "System" "Apps & files" "AI" "Code & engineering" "Games" "Self-hosted" "Network & privacy" "Devices" ];
@@ -170,7 +170,7 @@ let
   '';
 
   # `mykeys` — a printable cheat sheet of MY custom keybinds (Super+Alt+F1, and
-  # an entry in nixmenu). Stock LARBS keys stay on Super+F1's manual.
+  # an entry in the menu). Stock LARBS keys stay on Super+F1's manual.
   # settings.screenshotKey (a laptop whose screenshot key sends e.g. F10): one more line.
   shotKeyLine =
     let k = s.screenshotKey or "Print"; label = "${k} / Shift + ${k}";
@@ -559,7 +559,7 @@ in
     timerConfig = { OnStartupSec = "1min"; OnUnitActiveSec = "30min"; };
   };
 
-  my.packages = [ dash drives pkgs.nixmenu mykeys nightlight displaysRefresh homelabDiscover pkgs.nix2-wallpapers pkgs.panic ] ++ dashItems ++ [ pkgs.stash ] ++ (with pkgs; [
+  my.packages = [ dash drives mykeys nightlight displaysRefresh homelabDiscover pkgs.nix2-wallpapers pkgs.panic ] ++ dashItems ++ [ pkgs.stash ] ++ (with pkgs; [
     wallpapers wallpaper-live site-push rice xsettingsd sb-privacy sb-homelab welcome pastecheck
     (makeDesktopItem {
       name = "rice"; desktopName = "Look & feel"; exec = "rice";

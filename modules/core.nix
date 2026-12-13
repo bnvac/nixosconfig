@@ -469,7 +469,8 @@ let
 
   # `menu update` — pull the config repo at /etc/nixos and rebuild. No re-cloning:
   # your machine-local hardware-configuration.nix (untracked) is left alone.
-  nixup = pkgs.writeShellScriptBin "nixup" ''
+  # Not a command of its own: `menu update` runs it (/etc/moore/update).
+  update = pkgs.writeShellScript "moore-update" ''
     # Tools the freshly pulled rebuild/update-mine scripts need (they're run
     # straight from the repo, see below).
     export PATH=${lib.makeBinPath (with pkgs; [ nix-output-monitor git jq util-linux gawk gnugrep gnused coreutils ])}:/run/wrappers/bin:/run/current-system/sw/bin:$PATH
@@ -835,7 +836,7 @@ in
   # ── shell / editor ─────────────────────────────────────────────────────────
   programs.zsh = {
     enable = true; autosuggestions.enable = true; syntaxHighlighting.enable = true;
-    shellAliases = { v = "nvim"; nrs = "rebuild"; ll = "ls -lah --color=auto"; htop = "btop"; };
+    shellAliases = { v = "nvim"; ll = "ls -lah --color=auto"; htop = "btop"; };
     interactiveShellInit = ''
       bindkey -v; export KEYTIMEOUT=1
       setopt interactivecomments   # `cmd  # note` works when pasted, like in bash
@@ -858,8 +859,9 @@ in
   # (my.packages) goes through settings.removePackages first, so one list
   # there strips an app out of every module — `debloat` shows what's big and
   # `debloat remove <name>` adds to that list.
+  environment.etc."moore/update".source = update;
   environment.systemPackages = with pkgs; [
-    mod modtui nixup netfix menu-tui nix2-pull rebuild update-mine debloat nix2 nix2-setup pkg git curl wget btop jq zoxide starship
+    mod modtui netfix menu-tui nix2-pull rebuild update-mine debloat nix2 nix2-setup pkg git curl wget btop jq zoxide starship
   ] ++ lib.filter (p: !(lib.elem (lib.getName p) removed)) config.my.packages;
   my.packages = (with pkgs; [
     fastfetch-id neofetch fzf ripgrep fd bat eza tree unzip zip psmisc usbutils pciutils

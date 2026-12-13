@@ -28,6 +28,12 @@
 #                      ~/.config/wireguard, ~/Documents or /etc/wireguard, is found and used
 #   vpn detect         look for one now (vpn-auto does it every minute until it finds one)
 #   vpn add ~/Downloads/proton.conf   use this exact file (Proton: account → Downloads → WireGuard configuration)
+#   Your other machines: with the `sync` module, the config you add is kept in
+#   ~/Sync/vpn/<this machine>.conf (only this machine uses it). A machine with
+#   no VPN takes its own file there, or claims a spare (any other .conf no
+#   machine uses yet) — so drop one config per machine in ~/Sync/vpn once and
+#   every machine sets itself up. One config can't be shared live: WireGuard
+#   servers know one address per key, so two machines on it knock each other off.
 #   vpn            what's going on (level, this network, your public IP)
 #   vpn on / off   shortcuts: the first level that uses the VPN / the first that doesn't
 #   vpn retry      try again on networks it gave up on
@@ -65,6 +71,7 @@
 let
   s = import ../settings.nix;
   v = s.vpn or { };
+  syncOn = lib.elem "sync" (import ../picker.nix lib).on;
   id = "moore-vpn";         # NetworkManager connection name
   dev = "pjvpn0";              # its network interface
   state = "/var/lib/vpn-auto";
@@ -133,12 +140,58 @@ let
         take_over "$uuid"
         nmcli connection down "$uuid" >/dev/null 2>&1 || true
       }
+      # Your configs, shared between your machines (the sync module carries
+      # ~/Sync over the tailnet). <host>.conf is that machine's own; any other
+      # .conf is a spare the next machine without a VPN claims. A WireGuard
+      # config works on ONE machine at a time (the server knows one address
+      # per key), so a config another machine uses is never taken.
+      home=$(getent passwd ${s.username} | cut -d: -f6 || true)
+      shared="$home/Sync/vpn"
+      host=$(cat /proc/sys/kernel/hostname)
+      keep_copy() {                            # remember this machine's config for the others / a reinstall
+        [ -d "$home/Sync" ] || return 0
+        mkdir -p "$shared/.claims"
+        [ "$(readlink -f "$1")" = "$(readlink -f "$shared/$host.conf")" ] || install -m 600 -- "$1" "$shared/$host.conf"
+        echo "$host" > "$shared/.claims/$host.conf"
+        chown -R ${s.username}:users "$shared" 2>/dev/null || true
+        chmod 700 "$shared"
+      }
+      from_shared() {                          # prints the config this machine may use, if any
+        [ -d "$shared" ] || return 1
+        if [ -r "$shared/$host.conf" ]; then echo "$shared/$host.conf"; return 0; fi
+        for f in "$shared"/*.conf; do
+          [ -r "$f" ] || continue
+          c="$shared/.claims/$(basename "$f")"
+          if [ ! -s "$c" ] || [ "$(cat "$c")" = "$host" ]; then echo "$f"; return 0; fi
+        done
+        return 1
+      }
+      key_taken() {                            # this file's key is another machine's config
+        local k f c
+        k=$(sed -n 's/^PrivateKey *= *//p' "$1" | head -1)
+        [ -n "$k" ] && [ -d "$shared" ] || return 1
+        for f in "$shared"/*.conf; do
+          [ -r "$f" ] || continue
+          c=$(cat "$shared/.claims/$(basename "$f")" 2>/dev/null || true)
+          [ -n "$c" ] && [ "$c" != "$host" ] || continue
+          grep -qF "$k" "$f" && return 0
+        done
+        return 1
+      }
       case "''${1:-status}" in
         add)
           f="''${2:-}"
           [ -r "$f" ] || { echo "usage: vpn add <wireguard-config.conf>   (or: vpn detect)"; exit 2; }
+          if key_taken "$f"; then
+            echo "That config is already used by another of your machines. One WireGuard config"
+            echo "works on one machine at a time — make another one for $host (Proton: account →"
+            echo "Downloads → WireGuard configuration)."
+            exit 1
+          fi
           import_conf "$f" || exit 1
+          keep_copy "$f"
           echo "VPN added (off). Switch it on: vpn on  (or menu → Network & privacy → VPN)."
+          [ -d "$home/Sync" ] && echo "Shared with your other machines as ~/Sync/vpn/$host.conf (only this machine uses it)."
           echo "The config holds your private key: you can delete $f now (it's stored safely)."
           ;;
         detect)
@@ -163,14 +216,23 @@ let
             echo "VPN found: your WireGuard connection '$name' now drives the tunnel levels (renamed ${id})."
             exit 0
           done
-          # 2. A WireGuard config file lying around (newest first): import it.
-          home=$(getent passwd ${s.username} | cut -d: -f6 || true)
+          # 2. A config from your other machines (~/Sync/vpn): this machine's
+          #    own, or a spare nobody uses yet — claimed so no one else takes it.
+          if f=$(from_shared) && import_conf "$f" >/dev/null; then
+            mkdir -p "$shared/.claims"; echo "$host" > "$shared/.claims/$(basename "$f")"
+            chown -R ${s.username}:users "$shared" 2>/dev/null || true
+            echo "VPN found: set up from your synced config $(basename "$f") (the tunnel levels use it now)."
+            exit 0
+          fi
+          # 3. A WireGuard config file lying around (newest first): import it.
           while IFS= read -r f; do
             [ -n "$f" ] || continue
             grep -q '^\[Interface\]' "$f" 2>/dev/null || continue
             grep -q '^PrivateKey' "$f" || continue
             grep -qE '^AllowedIPs *=.*0\.0\.0\.0/0' "$f" || continue
+            key_taken "$f" && continue           # another machine's: using it would knock that one off
             if import_conf "$f" >/dev/null; then
+              keep_copy "$f"
               echo "VPN found: set up from $f (the tunnel levels use it now)."
               exit 0
             fi
@@ -179,6 +241,10 @@ let
           $quiet || {
             echo "No VPN found. Get a WireGuard config from your provider (Proton: account →"
             echo "Downloads → WireGuard configuration) into ~/Downloads, then run: vpn detect"
+            if ls "$shared"/*.conf >/dev/null 2>&1; then
+              echo "(~/Sync/vpn has configs, but each is in use by another machine — one config"
+              echo " works on one machine at a time. Make one for $host, or drop a spare in ~/Sync/vpn.)"
+            fi
           }
           exit 1
           ;;
@@ -305,10 +371,6 @@ let
       bar() { pkill -RTMIN+13 dwmblocks 2>/dev/null || true; }   # refresh the status bar's 🔒
       down() { nmcli connection down id ${id} >/dev/null 2>&1 || true; bar; }
 
-      # The connection's old name (before the MooreOS rename): renamed once.
-      if nmcli -g connection.uuid connection show id parajynx-vpn >/dev/null 2>&1; then
-        nmcli connection modify id parajynx-vpn connection.id ${id} >/dev/null 2>&1 && echo "renamed the VPN connection to ${id}"
-      fi
       last_net="" fail_since="" waiting="" tries=0 last_ok=0 worked=0 last_detect=0
       # No VPN set up yet: look for one you already have, once a minute.
       detect() {
@@ -426,7 +488,7 @@ in
     "d ${state} 2775 root networkmanager -"
     "d ${state}/blocked 2775 root networkmanager -"
     "d ${state}/never 2775 root networkmanager -"
-  ];
+  ] ++ lib.optional syncOn "d /home/${s.username}/Sync/vpn 0700 ${s.username} users -";   # configs shared with your machines
 
   my.menu."Network & privacy" = lib.mkBefore [
     { label = "Tunnel levels (what goes where)"; run = "tunnel"; mode = "term"; }

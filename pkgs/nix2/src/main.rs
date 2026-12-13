@@ -39,7 +39,7 @@ menu — this system's tools
 Project kinds: rust, python, c++, go, node, board, micropython
 ";
 
-/// Tools that are their own programs: `menu update` runs `nixup`, etc.
+/// Tools that are their own programs: `menu update` runs /etc/moore/update, etc.
 fn hand_over(program: &str, rest: &[String]) -> i32 {
     let err = Command::new(program).args(rest).exec();
     eprintln!("menu: couldn't run {program}: {err}");
@@ -54,9 +54,7 @@ fn main() -> ExitCode {
         .unwrap_or("menu");
 
     let (cmd, rest): (&str, &[String]) = match called {
-        "nixmenu" => ("menu", &args[1..]),
         "printer-notify" => ("printer-notify", &args[1..]),
-        "nix2-doctor" => ("doctor", &args[1..]),
         // `menu` alone opens the menu; the old `nix2` alone shows the help.
         "menu" if args.len() < 2 => ("menu", &[]),
         _ => match args.get(1) {
@@ -74,7 +72,7 @@ fn main() -> ExitCode {
         "new" => new::run(rest),
         "serial" => serial::run(rest),
         "printer-notify" => printer::run(rest),
-        "update" => hand_over("nixup", rest),
+        "update" => hand_over("/etc/moore/update", rest),
         "setup" => hand_over("nix2-setup", rest),
         "help" | "-h" | "--help" => {
             print!("{HELP}");
