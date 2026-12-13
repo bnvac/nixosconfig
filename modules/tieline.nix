@@ -2,7 +2,7 @@
 # browser extension and agents talk to, exporting into your Obsidian vault.
 #
 #   http://127.0.0.1:8765     loopback only, no firewall port (app menu: Tieline)
-#   token                     sudo cat /var/lib/tieline/token  → paste into the
+#   token                     tieline token  → paste into the
 #                             extension's options, then "Test connection"
 #   extension                 chrome://extensions → Developer mode → Load
 #                             unpacked → extension/ from a checkout of the repo
@@ -61,6 +61,10 @@ in
   # Made as you ("+" = outside the sandbox), so ~/Obsidian isn't root-owned.
   systemd.services.tieline.serviceConfig.ExecStartPre =
     "+${pkgs.util-linux}/bin/runuser -u ${s.username} -- ${pkgs.coreutils}/bin/mkdir -p ${lib.escapeShellArg vault}";
+
+  # The `tieline` command (token, me, import, export…) uses the service's
+  # config and data, not a second copy under ~/.config.
+  environment.sessionVariables.TIELINE_CONFIG = "/etc/tieline/config.toml";
 
   my.selfhosted.Tieline = "http://127.0.0.1:8765";
 } // lib.optionalAttrs (claude && secretsOn) {
