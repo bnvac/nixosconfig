@@ -532,8 +532,23 @@ in
       "Devices" = [
         { label = "Audio (output, mic, volume)"; run = "audio"; }
         { label = "Bluetooth"; run = "blueman-manager"; needs = "blueman-manager"; }
-        { label = "Monitors (drag & drop window)"; run = "monitors"; }
-        { label = "Displays quick presets (mirror, extend, only one)"; run = "menu displays"; }
+      ];
+      # Every screen action in one place (Super+Alt+p opens the quick picker).
+      # Presets ask "keep this?" for 15 s and put the screens back if you
+      # don't answer — a layout that goes black undoes itself.
+      "Devices/Monitors" = [
+        { label = "Arrange screens (drag & drop window)"; run = "monitors"; }
+        { label = "Mirror (same picture on every screen)"; run = "menu displays mirror --ask"; }
+        { label = "Extend to the right"; run = "menu displays extend right --ask"; }
+        { label = "Extend to the left"; run = "menu displays extend left --ask"; }
+        { label = "Extend above"; run = "menu displays extend above --ask"; }
+        { label = "Extend below"; run = "menu displays extend below --ask"; }
+        { label = "Laptop screen only"; run = "menu displays only laptop --ask"; }
+        { label = "External screen only"; run = "menu displays only external --ask"; }
+        { label = "Automatic (best for what's plugged in)"; run = "menu displays auto --ask"; }
+        { label = "Pick a layout (resolution, rotation, …)"; run = "menu displays"; }
+        { label = "Remember this layout for these screens"; run = "menu displays save && notify-send -a Displays 'Layout kept' 'It comes back whenever these screens are plugged in.'"; }
+        { label = "What's connected"; run = "menu displays status"; mode = "term"; }
       ];
       "Network & privacy" = [
         { label = "Wi-Fi (pick a network)"; run = "wifi"; }

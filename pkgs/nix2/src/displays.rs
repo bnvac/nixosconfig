@@ -14,6 +14,7 @@
 //!   menu displays only NAME       just that screen
 //!   menu displays auto            every screen at its best mode, side by side
 //!   … --dry-run                   print the xrandr command, change nothing
+//!   … --ask                       ask "keep this?" for 15 s, else put it back
 
 use crate::util::{dmenu, extend_path, load_x_env, notify, ok, output, which, Pick};
 use std::io::Write;
@@ -310,6 +311,22 @@ pub fn extend(outs: &[Output], side: &str, second: Option<&str>) -> Vec<Place> {
         place(main, (mw, mh), mpos, true),
         place(other, (ow, oh), opos, false),
     ]
+}
+
+/// `laptop` / `external` (the first connected one of that kind), or a
+/// connector name as given.
+pub fn resolve(outs: &[Output], name: &str) -> Option<String> {
+    let pick = |builtin: bool| {
+        connected(outs)
+            .into_iter()
+            .find(|o| is_builtin(&o.name) == builtin)
+            .map(|o| o.name.clone())
+    };
+    match name {
+        "laptop" | "builtin" | "internal" => pick(true),
+        "external" | "monitor" => pick(false),
+        n => Some(n.to_string()),
+    }
 }
 
 pub fn only(outs: &[Output], name: &str) -> Vec<Place> {
@@ -672,10 +689,12 @@ pub fn run(args: &[String]) -> i32 {
     extend_path();
     load_x_env();
     let dry = args.iter().any(|a| a == "--dry-run");
+    // --ask: "keep this layout?" for 15 s, else back as it was (menu entries).
+    let ask = args.iter().any(|a| a == "--ask");
     let args: Vec<&str> = args
         .iter()
         .map(String::as_str)
-        .filter(|a| *a != "--dry-run")
+        .filter(|a| *a != "--dry-run" && *a != "--ask")
         .collect();
     let outs = query();
     if connected(&outs).is_empty() {
@@ -697,23 +716,29 @@ pub fn run(args: &[String]) -> i32 {
             settle(!dry);
             0
         }
-        Some("mirror") => apply(mirror(&outs), &outs, dry, false),
-        Some("auto") => apply(auto(&outs), &outs, dry, false),
+        Some("mirror") => apply(mirror(&outs), &outs, dry, ask),
+        Some("auto") => apply(auto(&outs), &outs, dry, ask),
         Some("extend") => apply(
             extend(&outs, args.get(1).copied().unwrap_or("right"), None),
             &outs,
             dry,
-            false,
+            ask,
         ),
         Some("only") => match args.get(1) {
-            Some(name) => apply(only(&outs, name), &outs, dry, false),
+            Some(name) => match resolve(&outs, name) {
+                Some(n) => apply(only(&outs, &n), &outs, dry, ask),
+                None => {
+                    eprintln!("displays: no {name} screen connected");
+                    1
+                }
+            },
             None => {
-                eprintln!("usage: menu displays only NAME   (names: menu displays status)");
+                eprintln!("usage: menu displays only laptop|external|NAME   (names: menu displays status)");
                 2
             }
         },
         Some(_) => {
-            eprintln!("usage: menu displays [status|save|mirror|extend [right|left|above|below]|only NAME|auto] [--dry-run]");
+            eprintln!("usage: menu displays [status|save|mirror|extend [right|left|above|below]|only laptop|external|NAME|auto] [--dry-run] [--ask]");
             2
         }
     }
@@ -802,6 +827,14 @@ DP-1 disconnected (normal left inverted right x axis y axis)
         let a = extend(&o, "above", None);
         assert_eq!((a[0].pos, a[1].pos), ((0, 1440), (0, 0)));
         assert!(r[0].primary && !r[1].primary);
+    }
+
+    #[test]
+    fn only_laptop_and_external_resolve() {
+        let o = parse(LAPTOP_HDMI);
+        assert_eq!(resolve(&o, "laptop").as_deref(), Some("eDP-1"));
+        assert_eq!(resolve(&o, "external").as_deref(), Some("HDMI-1"));
+        assert_eq!(resolve(&o, "DP-2").as_deref(), Some("DP-2"));
     }
 
     #[test]
