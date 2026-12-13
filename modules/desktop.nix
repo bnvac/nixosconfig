@@ -53,7 +53,7 @@ let
   # (plus ~/.config/nixmenu/menu) and shows it as category → action.
   menuCfg = s.menu or { };
   # Top-level folders, in this order (sub-folders show inside them).
-  defaultOrder = [ "System" "Apps & files" "AI" "Code & engineering" "Games" "Self-hosted" "Network & privacy" "Devices" ];
+  defaultOrder = [ "System" "Apps & files" "Money" "AI" "Code & engineering" "Games" "Self-hosted" "Network & privacy" "Devices" ];
   allMenu = config.my.menu;
   catOrder = lib.unique (lib.filter (c: (allMenu.${c} or [ ]) != [ ])
     ((menuCfg.order or [ ]) ++ defaultOrder ++ lib.attrNames allMenu));

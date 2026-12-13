@@ -48,6 +48,10 @@ let
     # Run AI models on this machine's GPU (the `assistant` module). Default:
     # on for a desktop with a GPU; laptops use an API key instead.
     # localAI = true;
+    # Keep AI models (Ollama + Hugging Face) on their own partition — easiest
+    # with `ai-models disk`, which picks one and fills these in:
+    # aiModelsDir = "/mnt/models";
+    # aiModelsDevice = "/dev/disk/by-uuid/…";   # mount it there (optional)
 
     # ── Look ──────────────────────────────────────────────────────────────────
     # Terminal opacity, 0.0–1.0 (1.0 = fully opaque). The compositor (picom)

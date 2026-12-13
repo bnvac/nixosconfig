@@ -16,6 +16,12 @@ anytime.
   `wallpapers`, `rice`, `backup`, `tidy`, `site-push`, `neb-*`, etc.).
 
 <!-- MEMORY_UPDATE_START -->
+### Update: 2026-12-13 (Monero module, Hugging Face models partition)
+* **Decisions/Changes**: `modules/monero.nix` ON (mods/monero): feather (monero: handler), monero-gui, monero-cli, eigenwallet (BTC⇄XMR atomic swaps; binary unstoppableswap-gui-rs), ledger/trezor udev, `xmr` (CoinGecko→Kraken price/convert, node status), "Money" menu folder. Opt-in `monero.node` (pruned monerod, idle IO, restricted RPC 18089 on tailscale0 only; `monero.dataDir`, `monero.fiat`). AI: `ai-models` (HF search filter=gguf → quant picker, Q4_K_M first → `ollama pull hf.co/owner/name:Q`; non-GGUF → `hf download`; `disk` picks a partition from lsblk JSON, never formats; mounted → folder on it, unmounted → aiModelsDevice + nofail mount). shared/ollama.nix: aiModelsDir → static `ollama` user, models in <dir>/ollama, RequiresMountsFor, HF_HOME=<dir>/huggingface.
+* **Known Bugs/Gaps**: Existing models aren't moved to the new partition (re-pull). Haveno not in nixpkgs. Node first sync ~1 day+, ~100 GB.
+<!-- MEMORY_UPDATE_END -->
+
+<!-- MEMORY_UPDATE_START -->
 ### Update: 2026-12-13 (bookmark sync v2, VPN config sharing, cleanup)
 * **Decisions/Changes**: `sync` module now ON (mods/sync). browser-sync rewritten: per-URL entries {t,p,ts,del,seen}; each host publishes its merged set to ~/Sync/browser/state-<host>.json; newest wins; a delete wins only if `seen` ≥ the live version's ts (else conflict → link kept). Open browsers aren't written (snapshot = what they hold, so no false deletes); `brave` launcher (hiPrio) runs `browser-sync apply` first; user timer 2 min + path unit on ~/Sync/browser; save_json skips unchanged writes (else path-unit loop). VPN: ~/Sync/vpn/<host>.conf + .claims/; detect prefers own, else claims an unclaimed spare; `key_taken` refuses a key another host claimed. Cleanup: nixup → /etc/moore/update (menu update only); binary renamed menu (no nix2/nixmenu/nix2-doctor commands); `nrs` alias, parajynx-vpn rename shim, stale nixmenu.sh comments removed; .gitignore pkgs/*/target/.
 * **Known Bugs/Gaps**: Bookmark sync needs devlink pairing once; without an always-on peer, machines only exchange while both are on. Keyed by URL (same URL in two folders → one). Firefox only re-imports at its next start.
