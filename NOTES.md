@@ -16,6 +16,12 @@ anytime.
   `wallpapers`, `rice`, `backup`, `tidy`, `site-push`, `neb-*`, etc.).
 
 <!-- MEMORY_UPDATE_START -->
+### Update: 2026-12-13 (Tieline module)
+* **Decisions/Changes**: `modules/tieline.nix`, ON via `mods/tieline`. Imports bnvac/osintproject `nix/nixos.nix` (channels entry) pinned to main@b8c4c72 with sha256. Runs as the user, group users, loopback :8765, app-menu link. Vault defaults to ~/Obsidian/Main (`tieline.vault`) and is created as the user in ExecStartPre (tmpfiles would make ~/Obsidian root-owned). Offline heuristic reader by default; `tieline.reader = "anthropic"` needs the secrets module (assertion) and wires sops `anthropic-api-key`.
+* **Known Bugs/Gaps**: Not yet rebuilt on real hardware. Extension is a manual load-unpacked. nixosconfig has no `main`; PRs still target claude/nixos-config-samadams-5g7hbe.
+<!-- MEMORY_UPDATE_END -->
+
+<!-- MEMORY_UPDATE_START -->
 ### Update: 2026-12-12 (Ollama + Unsloth in ai; tailscaled restart)
 * **Decisions/Changes**: Ollama config moved to `shared/ollama.nix` (outside modules/ so the picker ignores it); imported by `ai` (always) and `assistant` (desktop) — import-by-path dedupes. Backend: nvidia→cuda, none→CPU, else vulkan. `ai-local` (dmenu pick → `ollama run` in st; offers qwen3.5:4b when empty). `unsloth-studio`: first run pipes Unsloth's official installer (UNSLOTH_SKIP_AUTOSTART=1) into ~/.unsloth/studio, then `unsloth studio -H 127.0.0.1 -p 8888` + opens browser. ai adds nix-ld libdrm/numactl/elfutils/zlib and `render` group for ROCm wheels. `rebuild` restarts tailscaled after switch when CLI ≠ daemon version.
 * **Known Bugs/Gaps**: Unsloth on AMD only tested by stubs (ROCm wheels via nix-ld unverified on real hardware; its installer skips apt-only optional deps on NixOS). Training needs RX 7000/9000 or NVIDIA. homelabServer still unset on the laptop.
