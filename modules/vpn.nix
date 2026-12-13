@@ -27,6 +27,7 @@
 #                      have in NetworkManager, or a WireGuard .conf in ~/Downloads,
 #                      ~/.config/wireguard, ~/Documents or /etc/wireguard, is found and used
 #   vpn detect         look for one now (vpn-auto does it every minute until it finds one)
+#   vpn share          put this machine's VPN in ~/Sync/vpn (vpn-auto does it by itself)
 #   vpn add ~/Downloads/proton.conf   use this exact file (Proton: account → Downloads → WireGuard configuration)
 #   Your other machines: with the `sync` module, the config you add is kept in
 #   ~/Sync/vpn/<this machine>.conf (only this machine uses it). A machine with
@@ -178,7 +179,54 @@ let
         done
         return 1
       }
+      # This machine's VPN as a WireGuard .conf, from NetworkManager's own
+      # (root-only) keyfile — for a VPN that was set up without a file.
+      export_conf() {
+        local uuid kf pk
+        uuid=$(nmcli -g connection.uuid connection show id ${id} 2>/dev/null) || return 1
+        kf=$(grep -lx "uuid=$uuid" /etc/NetworkManager/system-connections/*.nmconnection \
+               /run/NetworkManager/system-connections/*.nmconnection 2>/dev/null | head -1)
+        [ -r "$kf" ] || return 1
+        pk=$(nmcli --show-secrets -g wireguard.private-key connection show uuid "$uuid" 2>/dev/null || true)
+        awk -v pk="$pk" '
+          function val() { return substr($0, index($0, "=") + 1) }
+          function list(v) { gsub(/;$/, "", v); gsub(/;/, ", ", v); return v }
+          /^\[/ { sec = $0; if (sec ~ /^\[wireguard-peer\./) { np++; pub[np] = substr(sec, 17, length(sec) - 17) } next }
+          sec == "[wireguard]" && /^private-key=/ { if (pk == "") pk = val() }
+          sec ~ /^\[ipv[46]\]/ && /^address[0-9]*=/ { a = val(); sub(/,.*/, "", a); addr = addr (addr == "" ? "" : ", ") a }
+          sec ~ /^\[ipv[46]\]/ && /^dns=/ { d = list(val()); if (d != "") dns = dns (dns == "" ? "" : ", ") d }
+          sec ~ /^\[wireguard-peer\./ && /^endpoint=/ { ep[np] = val() }
+          sec ~ /^\[wireguard-peer\./ && /^allowed-ips=/ { ips[np] = list(val()) }
+          sec ~ /^\[wireguard-peer\./ && /^preshared-key=/ { psk[np] = val() }
+          sec ~ /^\[wireguard-peer\./ && /^persistent-keepalive=/ { ka[np] = val() }
+          END {
+            if (pk == "" || np == 0) exit 1
+            print "[Interface]"; print "PrivateKey = " pk
+            if (addr != "") print "Address = " addr
+            if (dns != "") print "DNS = " dns
+            for (i = 1; i <= np; i++) {
+              print ""; print "[Peer]"; print "PublicKey = " pub[i]
+              if (psk[i] != "") print "PresharedKey = " psk[i]
+              if (ips[i] != "") print "AllowedIPs = " ips[i]
+              if (ep[i] != "") print "Endpoint = " ep[i]
+              if (ka[i] != "") print "PersistentKeepalive = " ka[i]
+            }
+          }' "$kf"
+      }
       case "''${1:-status}" in
+        share)
+          # Put this machine's VPN in ~/Sync/vpn/<host>.conf (vpn-auto does it by itself).
+          [ "$(id -u)" -eq 0 ] || exec sudo "$0" "$@"
+          quiet=false; [ "''${2:-}" = --quiet ] && quiet=true
+          [ -d "$home/Sync" ] || { $quiet || echo "No ~/Sync (the sync module is off): nothing to share with."; exit 1; }
+          have || { $quiet || echo "No VPN on this machine yet."; exit 1; }
+          tmp=$(mktemp)
+          if ! export_conf > "$tmp" || ! grep -qE '^AllowedIPs *=.*0\.0\.0\.0/0' "$tmp"; then
+            rm -f "$tmp"; $quiet || echo "Couldn't read this machine's VPN config from NetworkManager."; exit 1
+          fi
+          keep_copy "$tmp"; rm -f "$tmp"
+          $quiet || echo "Shared as ~/Sync/vpn/$host.conf — this machine's own; your other machines won't use it (one config per machine)."
+          ;;
         add)
           f="''${2:-}"
           [ -r "$f" ] || { echo "usage: vpn add <wireguard-config.conf>   (or: vpn detect)"; exit 2; }
@@ -289,7 +337,7 @@ let
           echo "Public IP: ''${ip:-no internet}"
           systemctl is-active --quiet tailscaled && echo "Tailscale: $(tailscale ip -4 2>/dev/null || echo 'signed out (menu → Network & privacy → Tailscale)')"
           ;;
-        *) echo "usage: vpn [status|on|off|retry|never|allow|detect|add <file.conf>]   (levels: tunnel)"; exit 2 ;;
+        *) echo "usage: vpn [status|on|off|retry|never|allow|detect|share|add <file.conf>]   (levels: tunnel)"; exit 2 ;;
       esac
     '';
   };
@@ -380,9 +428,21 @@ let
         found=$(vpn detect --quiet 2>/dev/null) || return 0
         echo "$found"; notify "VPN set up by itself" "$found"
       }
+      # A VPN this machine has but hasn't shared (set up before sharing
+      # existed, or adopted from NetworkManager): write it to ~/Sync/vpn.
+      last_share=0
+      share() {
+        local now home; now=$(date +%s)
+        (( now - last_share >= 60 )) || return 0
+        last_share=$now
+        home=$(getent passwd "$user" | cut -d: -f6 || true)
+        [ -d "$home/Sync" ] && [ ! -e "$home/Sync/vpn/$(cat /proc/sys/kernel/hostname).conf" ] || return 0
+        vpn share --quiet && echo "shared this machine's VPN config to ~/Sync/vpn" || true
+      }
       while sleep 3; do
         tunnels
         vpn_uuid=$(nmcli -g connection.uuid connection show id ${id} 2>/dev/null) || { detect; sleep 7; continue; }
+        share
         active=$(nmcli -t -f UUID,TYPE,STATE connection show --active 2>/dev/null) || continue
         net=$(grep -E ':(802-11-wireless|802-3-ethernet|gsm):activated$' <<<"$active" | head -1 | cut -d: -f1 || true)
         up=false; grep -q "^$vpn_uuid:" <<<"$active" && up=true
