@@ -447,6 +447,7 @@ in
   panic           = sh "panic" (with final; [ coreutils procps xclip clipmenu libnotify usbguard tailscale stash ]) ./scripts/panic.sh;
   sentry          = sh "sentry" (with final; [ coreutils inotify-tools libnotify systemd gnugrep ]) ./scripts/sentry.sh;
   stash           = sh "stash" (with final; [ coreutils wmctrl xdotool libnotify ]) ./scripts/stash.sh;
+  monitors        = sh "monitors" (with final; [ arandr xrandr gnugrep zenity libnotify coreutils ]) ./scripts/monitors.sh;
   # undercover's wallpaper: a bright, ordinary blue (sky gradient with a soft
   # glow), generated at build so there's no image in git.
   undercover-wallpaper = prev.runCommand "undercover-wallpaper" { nativeBuildInputs = [ prev.imagemagick ]; } ''

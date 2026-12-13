@@ -691,6 +691,12 @@ pub fn run(args: &[String]) -> i32 {
             print!("{}", describe(&outs));
             0
         }
+        // Remember the current layout for this set of screens (after a GUI
+        // tool such as arandr changed it), and redo the wallpaper.
+        Some("save") => {
+            settle(!dry);
+            0
+        }
         Some("mirror") => apply(mirror(&outs), &outs, dry, false),
         Some("auto") => apply(auto(&outs), &outs, dry, false),
         Some("extend") => apply(
@@ -707,7 +713,7 @@ pub fn run(args: &[String]) -> i32 {
             }
         },
         Some(_) => {
-            eprintln!("usage: menu displays [status|mirror|extend [right|left|above|below]|only NAME|auto] [--dry-run]");
+            eprintln!("usage: menu displays [status|save|mirror|extend [right|left|above|below]|only NAME|auto] [--dry-run]");
             2
         }
     }
