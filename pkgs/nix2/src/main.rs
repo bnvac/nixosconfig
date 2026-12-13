@@ -29,6 +29,7 @@ menu — this system's tools
   menu setup [set KEY VAL]   this machine's settings (settings.local.nix)
   menu doctor [--fix]        check the system, with a fix for anything wrong
   menu displays [mirror|…]   screens: mirror, extend, resolution, rotation
+  menu displays save         remember the current layout for these screens
   menu rollback              go back to an earlier system version
   menu new [kind] [name]     start a project with its tools ready
   menu serial [port] [baud]  talk to a board over USB serial

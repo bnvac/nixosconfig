@@ -16,6 +16,12 @@ anytime.
   `wallpapers`, `rice`, `backup`, `tidy`, `site-push`, `neb-*`, etc.).
 
 <!-- MEMORY_UPDATE_START -->
+### Update: 2026-12-13 (Monitors GUI)
+* **Decisions/Changes**: `monitors` (pkgs/scripts/monitors.sh): opens arandr; if the connected-output lines changed, zenity asks "Keep this layout?" → `menu displays save` (new nix2 subcommand → settle(true): autorandr profile nix2-<fnv hash of fingerprint>, + displays-refresh). App launcher entry "Monitors" + Devices menu. `menu displays` presets unchanged (Super+Alt+p).
+* **Known Bugs/Gaps**: arandr itself only tested via stub (Xvfb can't change RandR); real multi-monitor test pending on hardware.
+<!-- MEMORY_UPDATE_END -->
+
+<!-- MEMORY_UPDATE_START -->
 ### Update: 2026-12-13 (Tieline module)
 * **Decisions/Changes**: `modules/tieline.nix`, ON via `mods/tieline`. Imports bnvac/osintproject `nix/nixos.nix` (channels entry) pinned to main@b8c4c72 with sha256. Runs as the user, group users, loopback :8765, app-menu link. Vault defaults to ~/Obsidian/Main (`tieline.vault`) and is created as the user in ExecStartPre (tmpfiles would make ~/Obsidian root-owned). Offline heuristic reader by default; `tieline.reader = "anthropic"` needs the secrets module (assertion) and wires sops `anthropic-api-key`.
 * **Known Bugs/Gaps**: Not yet rebuilt on real hardware. Extension is a manual load-unpacked. nixosconfig has no `main`; PRs still target claude/nixos-config-samadams-5g7hbe.

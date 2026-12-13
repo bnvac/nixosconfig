@@ -532,7 +532,8 @@ in
       "Devices" = [
         { label = "Audio (output, mic, volume)"; run = "audio"; }
         { label = "Bluetooth"; run = "blueman-manager"; needs = "blueman-manager"; }
-        { label = "Displays (mirror, extend, resolution, rotate)"; run = "menu displays"; }
+        { label = "Monitors (drag & drop window)"; run = "monitors"; }
+        { label = "Displays quick presets (mirror, extend, only one)"; run = "menu displays"; }
       ];
       "Network & privacy" = [
         { label = "Wi-Fi (pick a network)"; run = "wifi"; }
@@ -563,6 +564,12 @@ in
     (makeDesktopItem {
       name = "rice"; desktopName = "Look & feel"; exec = "rice";
       icon = "preferences-desktop-theme"; categories = [ "Settings" "DesktopSettings" ];
+    })
+    monitors
+    (makeDesktopItem {
+      name = "monitors"; desktopName = "Monitors"; exec = "monitors";
+      genericName = "External displays"; comment = "Arrange screens, resolution, rotation; remembers the layout";
+      icon = "video-display"; categories = [ "Settings" "HardwareSettings" ];
     })
     (makeDesktopItem {
       name = "wallpapers"; desktopName = "Wallpapers"; exec = "wallpapers";
