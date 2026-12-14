@@ -23,6 +23,7 @@
 import curses
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -346,8 +347,12 @@ def main(a):
                 os.execvp(argv[0], argv)
         except OSError:
             pass
+        # Our own unit name: systemd-run's default (run-p<PID>-i<…>) clashes
+        # when the same process runs it twice (an app's launcher re-exec'ing).
+        name = re.sub(r"[^A-Za-z0-9_.-]", "_", os.path.basename(argv[-1] if argv[0] == "oniux" else argv[0]))
+        unit = f"tunnel-{cls}-{name}-{os.getpid()}-{os.urandom(3).hex()}.scope"
         os.execvp("systemd-run", ["systemd-run", "--user", "--scope", "--quiet", "--collect",
-                                  f"--slice=tunnel-{cls}.slice", "--"] + argv)
+                                  f"--unit={unit}", f"--slice=tunnel-{cls}.slice", "--"] + argv)
     elif cmd == "seed":                             # first start: the presets from settings
         if not os.path.exists(FILE):
             d = defaults()

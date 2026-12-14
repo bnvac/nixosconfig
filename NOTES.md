@@ -17,6 +17,12 @@ anytime.
 
 <!-- MEMORY_UPDATE_START -->
 ### Update: 2026-12-14
+* **Decisions/Changes**: `tunnel launch` and `via clear` give systemd-run an explicit unique scope name (tunnel-<kind>-<app>-<pid>-<random>.scope), so a launcher re-running itself in one process can't hit "Failed to start transient scope unit … already loaded" (systemd's default name is run-p<PID>-i<pidfd inode>).
+* **Known Bugs/Gaps**: The chromium error was reported again after PR #53; it's unconfirmed whether the machine had rebuilt yet. If it recurs, get `head -3 /etc/tunnel/bin/chromium`, `type -a chromium`, `bash -x /etc/tunnel/bin/chromium 2>&1 | head -40`.
+<!-- MEMORY_UPDATE_END -->
+
+<!-- MEMORY_UPDATE_START -->
+### Update: 2026-12-14
 * **Decisions/Changes**: vpn-auto is slower to call a network "blocks VPNs": giveUpSeconds 10→30, new `vpn.attempts` (3 failed tries in a row), the through-VPN probe falls back from by-name to by-IP, the direct probe tries twice, and a WireGuard handshake since connecting means the server is at fault, not the network (never marked blocked; rests 5 min after 3 tries). Tunnel app wrappers (chromium, brave, …) now search PATH skipping every copy of themselves (they used to strip only a leading /etc/tunnel/bin and re-run themselves → "Failed to start transient scope unit … already loaded"); `tunnel launch` won't nest a scope when already in its slice.
 * **Known Bugs/Gaps**: The new vpn-auto failure logic passed shellcheck/build but wasn't run against a real blocking network. On a real block, the first detection now takes ~1.5–2 min instead of ~10 s.
 <!-- MEMORY_UPDATE_END -->
