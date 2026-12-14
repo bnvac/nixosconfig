@@ -37,9 +37,9 @@ let
   # `brave`: puts bookmarks from your other machines in first (only when no
   # Brave window is open — an open Brave would overwrite them), then starts.
   braveSynced = lib.hiPrio (pkgs.writeShellScriptBin "brave" ''
-    if [ ! -L "$HOME/.config/BraveSoftware/Brave-Browser/SingletonLock" ]; then
-      ${pkgs.coreutils}/bin/timeout 8 ${pkgs.browser-sync}/bin/browser-sync apply --quiet >/dev/null 2>&1 || true
-    fi
+    # (it checks for itself whether Brave is really running — a lock left by
+    # a crash doesn't count)
+    ${pkgs.coreutils}/bin/timeout 8 ${pkgs.browser-sync}/bin/browser-sync apply --quiet >/dev/null 2>&1 || true
     exec ${pkgs.brave}/bin/brave "$@"
   '');
   devlinkFolders = lib.concatStringsSep " " (lib.mapAttrsToList (id: path: "${id}=${path}") folders);

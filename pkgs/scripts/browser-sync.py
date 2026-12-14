@@ -5,6 +5,7 @@
 #                                in Brave the moment it isn't open)
 #   browser-sync apply           just put the synced set into closed browsers
 #                                (the `brave` launcher runs this before it starts)
+#   browser-sync status          what's synced, and why a browser hasn't got it yet
 #   browser-sync export          the synced set as ~/Sync/browser/bookmarks-<host>.html
 #   browser-sync import FILE…    add the links in an HTML export (another browser)
 #   browser-sync passwords       add browser-exported password CSVs to Proton Pass
@@ -123,10 +124,24 @@ def firefox_profiles():
     return [p for p in res if p.exists()]
 
 
+def lock_owner(lock):
+    """The PID a browser's lock symlink names, if that process is alive.
+    Chromium: SingletonLock → "<host>-<pid>"; Firefox: lock → "<ip>:+<pid>".
+    A lock left by a crash or power cut names a dead PID: that's not open."""
+    try:
+        target = os.readlink(lock)
+    except OSError:
+        return None
+    m = re.search(r"(\d+)$", target)
+    if not m:
+        return None
+    pid = int(m.group(1))
+    return pid if Path(f"/proc/{pid}").exists() else None
+
+
 def firefox_running(profile):
-    lock = profile / "lock"                      # symlink to <ip>:+<pid> while open
-    parent = profile / ".parentlock"
-    return lock.is_symlink() or lock.exists() or parent.exists()
+    # (.parentlock stays after Firefox quits, so it says nothing)
+    return lock_owner(profile / "lock") is not None
 
 
 # ── Firefox: read bookmarks from places.sqlite ──────────────────────────────
@@ -225,7 +240,7 @@ def chromium_profile_dirs(base):
 
 
 def chromium_running(base):
-    return (base / "SingletonLock").is_symlink() or (base / "SingletonLock").exists()
+    return lock_owner(base / "SingletonLock") is not None
 
 
 def _ch_walk(node, folder):
@@ -653,6 +668,45 @@ def sync(quiet=False, apply_only=False):
     return 0
 
 
+def do_status():
+    """Where everything stands — to see why a browser didn't get the links."""
+    state = load_json(STATE_FILE, {})
+    files = sorted(SYNC_DIR.glob("state-*.json")) if SYNC_DIR.exists() else []
+    for f in files:                                # what the next sync would hold
+        merge_sets(state, load_json(f, {}))
+    want = live(state)
+    print(f"Synced set (all machines merged): {len(want)} bookmarks "
+          f"({sum(1 for e in state.values() if e.get('del'))} deletes remembered)")
+    if SYNC_DIR.exists():
+        for f in files:
+            age = (time.time() - f.stat().st_mtime) / 60
+            mine = "  ← this machine" if f.name == f"state-{HOST}.json" else ""
+            print(f"  {f.name}: {len(live(load_json(f, {})))} bookmarks, updated {age:.0f} min ago{mine}")
+        if len(files) < 2:
+            print("  only one machine's file here: the other hasn't synced over yet (paired? devlink status)")
+    else:
+        print(f"  no {SYNC_DIR} yet")
+    print()
+    for key, kind, prof, base in profiles():
+        got = read_profile(kind, prof) or {}
+        target = as_browser_sees(kind, prof, want)
+        missing = len(set(target) - set(got))
+        lock = (base / "SingletonLock") if kind == "chromium" else (prof / "lock")
+        pid = lock_owner(lock)
+        if pid:
+            how = f"OPEN (pid {pid}) — gets them when it quits"
+            if kind == "chromium":
+                how += "; if no window is open it's running in the background: turn off Settings → System → Continue running background apps"
+        elif lock.is_symlink():
+            how = "closed (old lock from a crash, ignored)"
+        else:
+            how = "closed"
+        print(f"{key}: {len(got)} in the browser, {missing} still to add · {how}")
+    if not profiles():
+        print("No Brave/Chromium/Chrome/Firefox profile found.")
+    return 0
+
+
 def do_export_html():
     """A plain HTML export of the synced set (any browser can import it)."""
     out = SYNC_DIR / f"bookmarks-{HOST}.html"
@@ -862,6 +916,8 @@ def main(argv):
         return sync(quiet)
     if cmd == "apply":                       # before a browser starts: no publish
         return sync(quiet, apply_only=True)
+    if cmd == "status":
+        return do_status()
     if cmd == "export":
         return do_export_html()
     if cmd == "import":
@@ -872,7 +928,7 @@ def main(argv):
         return do_import_html(files)
     if cmd in ("passwords", "pw"):
         return do_passwords(argv[1:])
-    print(f"browser-sync: unknown command '{cmd}'. Try: sync | apply | export | import FILE | passwords")
+    print(f"browser-sync: unknown command '{cmd}'. Try: sync | apply | status | export | import FILE | passwords")
     return 2
 
 
