@@ -48,11 +48,15 @@
 #
 # How it behaves (vpn-auto, a small root service):
 #   - Whenever you're on a network and the level wants it, the VPN connects.
-#   - If nothing gets through it for 10 seconds (settings vpn.giveUpSeconds), it
+#   - If nothing gets through it for 30 seconds (settings vpn.giveUpSeconds), it
 #     disconnects and checks the network on its own:
-#       · the internet works without it → this network blocks VPNs (school,
+#       · the internet works without it → it tries again, 3 times in all
+#         (vpn.attempts). Still nothing → this network blocks VPNs (school,
 #         work, some cafés): it stays off on THIS network (for 12 hours, or
 #         until `vpn retry`) and you get a notification.
+#       · the tunnel itself came up (WireGuard handshake) but nothing answered
+#         → the network isn't blocking it, the VPN server is: never marked
+#         blocked, it just keeps retrying (every 5 minutes after 3 tries).
 #       · no internet at all (Wi-Fi gone, or a login page) → it waits, and
 #         tries again as soon as the internet is back.
 #   - `tormode on`, or another VPN you connected yourself: it stands aside.
@@ -76,7 +80,8 @@ let
   id = "moore-vpn";         # NetworkManager connection name
   dev = "pjvpn0";              # its network interface
   state = "/var/lib/vpn-auto";
-  giveUp = toString (v.giveUpSeconds or 10);
+  giveUp = toString (v.giveUpSeconds or 30);
+  attempts = toString (v.attempts or 3);
   retryHours = toString (v.retryBlockedHours or 12);
   # Something tiny that always answers: by address (raw connectivity), and by
   # name (connectivity AND DNS: a VPN whose DNS doesn't answer is no VPN).
@@ -115,7 +120,7 @@ let
 
   vpn = pkgs.writeShellApplication {
     name = "vpn";
-    runtimeInputs = with pkgs; [ networkmanager curl coreutils gnugrep gnused systemd procps getent tunnelCmd ];
+    runtimeInputs = with pkgs; [ networkmanager wireguard-tools gawk curl coreutils gnugrep gnused systemd procps getent tunnelCmd ];
     text = ''
       have() { nmcli -g connection.uuid connection show id ${id} >/dev/null 2>&1; }
       net() { nmcli -t -f UUID,TYPE,STATE connection show --active \
@@ -373,10 +378,25 @@ let
   # Browser / Chat / Games apps: a same-named command, first on PATH, that
   # starts the real one in its kind's group (and inside Tor when the level
   # says so).
+  # The real app is looked up on PATH minus every copy of these wrappers.
+  # (Only stripping a leading /etc/tunnel/bin used to find the wrapper again
+  # whenever something else came first on PATH; it then re-ran itself inside
+  # its own scope: "Failed to start transient scope unit … already loaded".)
   classBin = cls: name: pkgs.writeShellScriptBin name ''
-    real=/run/current-system/sw/bin/${name}
-    [ -x "$real" ] || real=$(PATH=''${PATH#/etc/tunnel/bin:} command -v ${name}) \
-      || { echo "${name} isn't installed" >&2; exit 127; }
+    self=$(readlink -f "$0")
+    real=""
+    for c in /run/current-system/sw/bin/${name} /etc/profiles/per-user/"$USER"/bin/${name}; do
+      [ -x "$c" ] && [ "$(readlink -f "$c")" != "$self" ] && { real=$c; break; }
+    done
+    if [ -z "$real" ]; then
+      IFS=: read -ra dirs <<<"$PATH"
+      for d in "''${dirs[@]}"; do
+        [ "$d" = /etc/tunnel/bin ] && continue
+        c="$d/${name}"
+        [ -x "$c" ] && [ "$(readlink -f "$c")" != "$self" ] && { real=$c; break; }
+      done
+    fi
+    [ -n "$real" ] || { echo "${name} isn't installed" >&2; exit 127; }
     exec ${tunnelCmd}/bin/tunnel launch ${cls} "$real" "$@"
   '';
   wrappers = pkgs.symlinkJoin {
@@ -386,7 +406,7 @@ let
 
   auto = pkgs.writeShellApplication {
     name = "vpn-auto";
-    runtimeInputs = with pkgs; [ networkmanager curl coreutils gnugrep util-linux libnotify systemd procps nftables getent tunnelCmd vpn ];
+    runtimeInputs = with pkgs; [ networkmanager wireguard-tools gawk curl coreutils gnugrep util-linux libnotify systemd procps nftables getent tunnelCmd vpn ];
     text = ''
       user=${s.username}
 
@@ -414,12 +434,28 @@ let
         runuser -u "$user" -- env DISPLAY=:0 DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" \
           notify-send -a VPN -i network-vpn "$1" "$2" >/dev/null 2>&1 || true
       }
-      through_vpn() { curl -s -o /dev/null --max-time 4 --interface ${dev} ${probeByName}; }
-      direct() { curl -s -o /dev/null --max-time 4 ${probe}; }
+      # Through the VPN: by name (DNS too), else by address, so a slow or
+      # broken VPN DNS alone doesn't count as "nothing gets through".
+      through_vpn() {
+        curl -s -o /dev/null --max-time 6 --interface ${dev} ${probeByName} \
+          || curl -s -o /dev/null --max-time 6 --interface ${dev} ${probe}
+      }
+      # Without it: two tries, so one dropped packet isn't "no internet".
+      direct() {
+        curl -s -o /dev/null --max-time 6 ${probe} \
+          || { sleep 2; curl -s -o /dev/null --max-time 6 ${probe}; }
+      }
+      # Did WireGuard complete a handshake since we connected? Then this
+      # network lets the VPN through; whatever's wrong is on the server's side.
+      shook() {
+        local hs; hs=$(wg show ${dev} latest-handshakes 2>/dev/null | awk '{print $2; exit}')
+        [ -n "$hs" ] && [ "$hs" -gt 0 ] && [ "$hs" -ge "$up_at" ]
+      }
       bar() { pkill -RTMIN+13 dwmblocks 2>/dev/null || true; }   # refresh the status bar's 🔒
       down() { nmcli connection down id ${id} >/dev/null 2>&1 || true; bar; }
 
       last_net="" fail_since="" waiting="" tries=0 last_ok=0 worked=0 last_detect=0
+      strikes=0 up_at=0 pause_until=0
       # No VPN set up yet: look for one you already have, once a minute.
       detect() {
         local now found; now=$(date +%s)
@@ -450,6 +486,7 @@ let
 
         if [ "$net" != "$last_net" ]; then      # new network (or none): start fresh
           last_net=$net fail_since="" waiting="" tries=0 last_ok=0 worked=0
+          strikes=0 pause_until=0
         fi
         [ -n "$net" ] || continue               # no network: nothing to decide yet
 
@@ -471,6 +508,8 @@ let
           rm -f "$b"
         fi
 
+        if (( now < pause_until )); then $up && down; continue; fi   # server trouble: resting
+
         if [ -n "$waiting" ]; then              # no internet here at all: wait for it
           direct || continue
           waiting="" fail_since=""
@@ -481,7 +520,7 @@ let
           [ "$(nmcli -g wireguard.fwmark connection show uuid "$vpn_uuid" 2>/dev/null)" = ${fwmark} ] \
             || nmcli connection modify uuid "$vpn_uuid" wireguard.fwmark ${fwmark} >/dev/null 2>&1 || true
           nmcli --wait 15 connection up uuid "$vpn_uuid" >/dev/null 2>&1 || true; bar
-          tries=$((tries + 1)) fail_since=$now last_ok=0
+          tries=$((tries + 1)) fail_since=$now last_ok=0 up_at=$now
           continue
         fi
 
@@ -489,20 +528,32 @@ let
         if [ -z "$fail_since" ] && (( now - last_ok < 15 )); then continue; fi
         if through_vpn; then
           [ "$last_ok" = 0 ] && [ "$tries" -gt 0 ] && echo "VPN up on $net"
-          fail_since="" last_ok=$now worked=1; continue
+          fail_since="" last_ok=$now worked=1 strikes=0; continue
         fi
         [ -n "$fail_since" ] || fail_since=$now
         (( now - fail_since >= ${giveUp} )) || continue
 
+        handshake=false; shook && handshake=true
         down; fail_since="" last_ok=0
         name=$(nmcli -g connection.id connection show "$net" 2>/dev/null || echo "this network")
-        if direct && [ "$worked" = 1 ]; then
-          # It worked on this network before: the VPN server hiccupped. Reconnect once.
-          worked=0; echo "VPN stopped answering on $name: reconnecting"; continue
-        elif direct; then
-          touch "$b"
-          echo "$name blocks the VPN: off here"
-          notify "VPN off on $name" "This network blocks VPNs, so you're connected without it here. Other networks still use it. (vpn retry)"
+        if direct; then
+          strikes=$((strikes + 1))
+          if [ "$worked" = 1 ]; then
+            # It worked on this network before: the VPN server hiccupped.
+            worked=0 strikes=0; echo "VPN stopped answering on $name: reconnecting"
+          elif (( strikes < ${attempts} )); then
+            echo "VPN: nothing through it on $name (try $strikes of ${attempts}$($handshake && echo ", tunnel did connect")): trying again"
+          elif $handshake; then
+            # The network let WireGuard through; the server isn't answering.
+            strikes=0 pause_until=$((now + 300))
+            echo "VPN server not answering (tunnel connects on $name): retrying in 5 min"
+            notify "VPN server not answering" "Using your normal connection for now; trying again in 5 minutes."
+          else
+            strikes=0
+            touch "$b"
+            echo "$name blocks the VPN: off here"
+            notify "VPN off on $name" "This network blocks VPNs, so you're connected without it here. Other networks still use it. (vpn retry)"
+          fi
         else
           waiting=1
           echo "$name: no internet, waiting"
