@@ -75,7 +75,8 @@ let
     # Downloads → WireGuard configuration).
     vpn = {
       auto = false;            # true: a fresh install starts on level Private (VPN) instead of Open
-      giveUpSeconds = 10;      # nothing through the VPN this long → off on that network
+      giveUpSeconds = 30;      # nothing through the VPN this long counts as one failed try
+      attempts = 3;            # this many failed tries in a row → off on that network
       retryBlockedHours = 12;  # then try that network again after this long (or `vpn retry`)
     };
 

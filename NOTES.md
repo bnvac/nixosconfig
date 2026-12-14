@@ -16,6 +16,12 @@ anytime.
   `wallpapers`, `rice`, `backup`, `tidy`, `site-push`, `neb-*`, etc.).
 
 <!-- MEMORY_UPDATE_START -->
+### Update: 2026-12-14
+* **Decisions/Changes**: vpn-auto is slower to call a network "blocks VPNs": giveUpSeconds 10→30, new `vpn.attempts` (3 failed tries in a row), the through-VPN probe falls back from by-name to by-IP, the direct probe tries twice, and a WireGuard handshake since connecting means the server is at fault, not the network (never marked blocked; rests 5 min after 3 tries). Tunnel app wrappers (chromium, brave, …) now search PATH skipping every copy of themselves (they used to strip only a leading /etc/tunnel/bin and re-run themselves → "Failed to start transient scope unit … already loaded"); `tunnel launch` won't nest a scope when already in its slice.
+* **Known Bugs/Gaps**: The new vpn-auto failure logic passed shellcheck/build but wasn't run against a real blocking network. On a real block, the first detection now takes ~1.5–2 min instead of ~10 s.
+<!-- MEMORY_UPDATE_END -->
+
+<!-- MEMORY_UPDATE_START -->
 ### Update: 2026-12-13
 * **Decisions/Changes**: browser-sync no longer trusts a lock file alone: the Brave/Chromium `SingletonLock` and Firefox `lock` symlinks name a PID, and a browser only counts as open if that PID is alive (a lock left by a crash or power cut used to block writes forever). The brave wrapper always runs `browser-sync apply` before launching. New `browser-sync status` shows the merged set, each machine's state file, and per profile how many are in the browser / still to add / open (pid) / closed.
 * **Known Bugs/Gaps**: Brave's "Continue running background apps" keeps a live process with no window, so the set waits until it really quits; turn it off. Lock PID check assumes the same host (no NFS homes).

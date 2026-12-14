@@ -341,6 +341,11 @@ def main(a):
             argv = ["oniux"] + argv
         if not os.path.exists(f"/run/user/{os.getuid()}/bus"):     # no user session: just start it
             os.execvp(argv[0], argv)
+        try:                                        # already in its group: don't nest a scope
+            if f"/tunnel-{cls}.slice/" in open("/proc/self/cgroup").read():
+                os.execvp(argv[0], argv)
+        except OSError:
+            pass
         os.execvp("systemd-run", ["systemd-run", "--user", "--scope", "--quiet", "--collect",
                                   f"--slice=tunnel-{cls}.slice", "--"] + argv)
     elif cmd == "seed":                             # first start: the presets from settings
