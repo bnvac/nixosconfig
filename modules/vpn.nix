@@ -365,7 +365,7 @@ let
       case "$level" in
         clear)
           # In the clearnet group (its traffic takes your normal connection).
-          exec systemd-run --user --scope --quiet --collect --slice=clearnet.slice -- "$@" ;;
+          exec systemd-run --user --scope --quiet --collect --unit="clearnet-$$-$RANDOM.scope" --slice=clearnet.slice -- "$@" ;;
         tor)
           exec oniux "$@" ;;
         vpn)
