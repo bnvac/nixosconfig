@@ -16,6 +16,12 @@ anytime.
   `wallpapers`, `rice`, `backup`, `tidy`, `site-push`, `neb-*`, etc.).
 
 <!-- MEMORY_UPDATE_START -->
+### Update: 2026-12-13
+* **Decisions/Changes**: browser-sync no longer trusts a lock file alone: the Brave/Chromium `SingletonLock` and Firefox `lock` symlinks name a PID, and a browser only counts as open if that PID is alive (a lock left by a crash or power cut used to block writes forever). The brave wrapper always runs `browser-sync apply` before launching. New `browser-sync status` shows the merged set, each machine's state file, and per profile how many are in the browser / still to add / open (pid) / closed.
+* **Known Bugs/Gaps**: Brave's "Continue running background apps" keeps a live process with no window, so the set waits until it really quits; turn it off. Lock PID check assumes the same host (no NFS homes).
+<!-- MEMORY_UPDATE_END -->
+
+<!-- MEMORY_UPDATE_START -->
 ### Update: 2026-12-13 (Monero module, Hugging Face models partition)
 * **Decisions/Changes**: `modules/monero.nix` ON (mods/monero): feather (monero: handler), monero-gui, monero-cli, eigenwallet (BTC⇄XMR atomic swaps; binary unstoppableswap-gui-rs), ledger/trezor udev, `xmr` (CoinGecko→Kraken price/convert, node status), "Money" menu folder. Opt-in `monero.node` (pruned monerod, idle IO, restricted RPC 18089 on tailscale0 only; `monero.dataDir`, `monero.fiat`). AI: `ai-models` (HF search filter=gguf → quant picker, Q4_K_M first → `ollama pull hf.co/owner/name:Q`; non-GGUF → `hf download`; `disk` picks a partition from lsblk JSON, never formats; mounted → folder on it, unmounted → aiModelsDevice + nofail mount). shared/ollama.nix: aiModelsDir → static `ollama` user, models in <dir>/ollama, RequiresMountsFor, HF_HOME=<dir>/huggingface.
 * **Known Bugs/Gaps**: Existing models aren't moved to the new partition (re-pull). Haveno not in nixpkgs. Node first sync ~1 day+, ~100 GB.
