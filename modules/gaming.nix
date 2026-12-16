@@ -11,6 +11,11 @@
 #     are let through the firewall.
 #   - NTSYNC is loaded: newer Proton (10+, GE) uses it for faster, more
 #     Windows-accurate syncing — fewer stutters and hangs in some games.
+#   - Roblox (`roblox`): through Sober, which runs Roblox's Android build.
+#     Real (Windows) Roblox can't run on Linux: its Hyperion anti-cheat
+#     refuses Wine/Proton. Sober is Flatpak-only, so the first `roblox`
+#     installs it from Flathub (a few hundred MB, once), then it just starts.
+#     It's the mobile client: games that block mobile players won't show.
 #   - Xbox controllers work over Bluetooth (xpadneo: proper buttons, rumble,
 #     battery) and with the Xbox Wireless Adapter dongle (xone).
 { config, pkgs, lib, ... }:
@@ -31,8 +36,40 @@ let
       *) exec ${steamLaunch}/bin/steam --nix2-fix "$@" ;;
     esac
   '';
+  sober = "org.vinegarhq.Sober";
+  roblox = pkgs.writeShellApplication {
+    name = "roblox";
+    runtimeInputs = with pkgs; [ flatpak libnotify coreutils ];
+    text = ''
+      installed() { flatpak info ${sober} >/dev/null 2>&1; }
+      say() { if [ -t 1 ]; then echo "$1: $2"; else notify-send -a Roblox -i applications-games "$1" "$2" || true; fi; }
+      get() {
+        flatpak remote-add --user --if-not-exists flathub ${../pkgs/flathub.flatpakrepo}
+        if installed; then
+          flatpak update --noninteractive -y ${sober}
+        else
+          say "Installing Roblox" "Downloading Sober from Flathub (first time only, a few minutes)…"
+          flatpak install --user --noninteractive -y flathub ${sober} \
+            || { say "Roblox didn't install" "Run 'roblox --update' in a terminal to see why."; exit 1; }
+        fi
+      }
+      case "''${1:-}" in
+        --update|--install) get; exit 0 ;;
+      esac
+      installed || get
+      exec flatpak run ${sober} "$@"
+    '';
+  };
 in
 {
+  # Sober comes from Flathub (also on without the platform module).
+  services.flatpak.enable = true;
+  # roblox:// links from the website ("Play") open in Sober.
+  xdg.mime.defaultApplications = {
+    "x-scheme-handler/roblox" = "${sober}.desktop";
+    "x-scheme-handler/roblox-player" = "${sober}.desktop";
+  };
+
   programs.steam = {
     enable = true;
     protontricks.enable = true;
@@ -73,14 +110,16 @@ in
     { label = "Steam"; run = "steam"; }
     { label = "Minecraft (Prism Launcher)"; run = "prismlauncher"; }
     { label = "Minecraft (Lunar Client: PvP, FPS boost, cosmetics)"; run = "lunarclient"; }
+    { label = "Roblox (Sober)"; run = "roblox"; }
   ];
   my.menu."Games/Fix & setup" = [
     { label = "Steam won't start? Fix it"; run = "steam-fix"; mode = "term"; }
     { label = "Steam: play Windows games (Steam Play setup)"; run = "steam-setup"; mode = "term"; }
     { label = "Proton versions (ProtonUp-Qt)"; run = "protonup-qt"; }
+    { label = "Roblox: install / update Sober"; run = "roblox --update"; mode = "term"; }
   ];
 
-  environment.systemPackages = [ (lib.hiPrio steamLaunch) steamFix ];
+  environment.systemPackages = [ (lib.hiPrio steamLaunch) steamFix roblox ];
   my.packages = with pkgs; [
     steam-setup
     protonup-qt mangohud winetricks steam-run

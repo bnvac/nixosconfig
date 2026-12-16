@@ -16,6 +16,12 @@ anytime.
   `wallpapers`, `rice`, `backup`, `tidy`, `site-push`, `neb-*`, etc.).
 
 <!-- MEMORY_UPDATE_START -->
+### Update: 2026-12-16
+* **Decisions/Changes**: Added Roblox to the gaming module through Sober (org.vinegarhq.Sober, Flatpak-only; nixpkgs has no package). The `roblox` command installs it per-user from Flathub on first run, then runs it; `roblox --update` updates it. roblox:// links open in Sober. Menu: Games → Roblox, plus Fix & setup → install/update. `roblox` is in the VPN module's games class. Native Roblox is impossible: Hyperion blocks Wine/Proton.
+* **Known Bugs/Gaps**: Sober is the mobile client, so games that block mobile players don't appear. The gaming module must be on (`mod on gaming`). Not run against real Flathub here (launcher tested with a stub).
+<!-- MEMORY_UPDATE_END -->
+
+<!-- MEMORY_UPDATE_START -->
 ### Update: 2026-12-15
 * **Decisions/Changes**: Fixed a feedback loop in sentry's failed-password watcher. It read the whole journal and echoed `auth: <line>` to its own log, then matched that echo again, so notifications became "auth: auth: auth: …" without end. It now reads only syslog facilities auth/authpriv (4/10), ignores `auth: ` lines, and shows at most one notification every 15 s, replacing the previous one in place.
 * **Known Bugs/Gaps**: Fresh containers need the Tieline tarball seeded before the system evaluates (`git archive` of osintproject@b8c4c72 → `nix-store --add-fixed --recursive sha256 <dir named source>`); otherwise GitHub returns 403. `live`'s switch exit 4 is still unexplained.
