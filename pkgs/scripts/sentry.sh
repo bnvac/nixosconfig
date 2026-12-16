@@ -65,12 +65,29 @@ Something changed a file that runs at login or lets someone in. If that wasn't y
 }
 
 watch_auth() {
-  # sudo, login, polkit and the lock screen all log a failed password this way.
-  journalctl -f -n0 -o cat 2>/dev/null \
+  # sudo, login, polkit and the lock screen log a failed password to the
+  # auth/authpriv log (syslog facilities 4 and 10). Read only those: what
+  # services print (this one included) is "daemon", so sentry can't match its
+  # own output. (It used to read everything and print "auth: <line>", which it
+  # then matched again: "auth: auth: auth: …" notifications without end.)
+  local line now last_t=0 count=0
+  journalctl -f -n0 -o cat SYSLOG_FACILITY=4 SYSLOG_FACILITY=10 2>/dev/null \
     | grep --line-buffered -iE 'authentication failure|incorrect password attempt|FAILED (SU|LOGIN)|Failed password' \
+    | grep --line-buffered -v '^auth: ' \
     | while IFS= read -r line; do
-        echo "auth: $line"
-        note "Failed password attempt" "$line" critical
+        now=$(date +%s)
+        count=$((count + 1))
+        # One notification that updates in place, at most every 15 s; the
+        # count says how many in a row (PAM logs one wrong sudo 2–3 times).
+        (( now - last_t < 15 )) && continue
+        last_t=$now
+        echo "failed password (${count} line(s))"
+        if have notify-send; then
+          notify-send -a Sentry -u critical -i security-medium \
+            -h string:x-canonical-private-synchronous:sentry-auth \
+            "Failed password attempt" "${line:0:200}" 2>/dev/null || true
+        fi
+        count=0
       done
 }
 

@@ -16,6 +16,12 @@ anytime.
   `wallpapers`, `rice`, `backup`, `tidy`, `site-push`, `neb-*`, etc.).
 
 <!-- MEMORY_UPDATE_START -->
+### Update: 2026-12-15
+* **Decisions/Changes**: Fixed a feedback loop in sentry's failed-password watcher. It read the whole journal and echoed `auth: <line>` to its own log, then matched that echo again, so notifications became "auth: auth: auth: …" without end. It now reads only syslog facilities auth/authpriv (4/10), ignores `auth: ` lines, and shows at most one notification every 15 s, replacing the previous one in place.
+* **Known Bugs/Gaps**: Fresh containers need the Tieline tarball seeded before the system evaluates (`git archive` of osintproject@b8c4c72 → `nix-store --add-fixed --recursive sha256 <dir named source>`); otherwise GitHub returns 403. `live`'s switch exit 4 is still unexplained.
+<!-- MEMORY_UPDATE_END -->
+
+<!-- MEMORY_UPDATE_START -->
 ### Update: 2026-12-14
 * **Decisions/Changes**: `tunnel launch` and `via clear` give systemd-run an explicit unique scope name (tunnel-<kind>-<app>-<pid>-<random>.scope), so a launcher re-running itself in one process can't hit "Failed to start transient scope unit … already loaded" (systemd's default name is run-p<PID>-i<pidfd inode>).
 * **Known Bugs/Gaps**: The chromium error was reported again after PR #53; it's unconfirmed whether the machine had rebuilt yet. If it recurs, get `head -3 /etc/tunnel/bin/chromium`, `type -a chromium`, `bash -x /etc/tunnel/bin/chromium 2>&1 | head -40`.
