@@ -17,6 +17,12 @@ anytime.
 
 <!-- MEMORY_UPDATE_START -->
 ### Update: 2026-12-16
+* **Decisions/Changes**: New `radio` module (ON by default) for handheld ham radios; the user has a TIDRADIO. A udev rule matches programming-cable chips (CH340/Prolific/FTDI/CP210x) and the AIOC, makes `/dev/radio`, and starts the user unit `radio-plugged@%k` via SYSTEMD_USER_WANTS. That shows a notification with actions: CHIRP, plus Direwolf/QSSTV for the AIOC. RTL-SDR plug-ins get their own pop-up. `radio` = dmenu picker; `radio status` (which port to pick in CHIRP), `call`, `aprs` (writes a Direwolf config for the AIOC with PTT CM108), `quiet` (silences plain-cable pop-ups, since Arduinos share the chips). Apps: chirp, direwolf, qsstv, gpredict, gqrx, sdrpp, rtl-sdr, xastir.
+* **Known Bugs/Gaps**: Tested only against a fake sysfs with stub notify/launch, never with a real cable or real udev. Not yet confirmed: SYSTEMD_USER_WANTS firing, whether dunst's action UI suits the user (middle-click or Ctrl+Shift+.), and the AIOC's ALSA card name (`AllInOneCable`). No HF/CAT tools (wsjtx/fldigi/rigctld) on purpose; the TIDRADIO has no CAT port.
+<!-- MEMORY_UPDATE_END -->
+
+<!-- MEMORY_UPDATE_START -->
+### Update: 2026-12-16
 * **Decisions/Changes**: Added Roblox to the gaming module through Sober (org.vinegarhq.Sober, Flatpak-only; nixpkgs has no package). The `roblox` command installs it per-user from Flathub on first run, then runs it; `roblox --update` updates it. roblox:// links open in Sober. Menu: Games → Roblox, plus Fix & setup → install/update. `roblox` is in the VPN module's games class. Native Roblox is impossible: Hyperion blocks Wine/Proton.
 * **Known Bugs/Gaps**: Sober is the mobile client, so games that block mobile players don't appear. The gaming module must be on (`mod on gaming`). Not run against real Flathub here (launcher tested with a stub).
 <!-- MEMORY_UPDATE_END -->
