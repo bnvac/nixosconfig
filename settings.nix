@@ -211,6 +211,9 @@ let
       # media = true;          # Jellyfin: films, shows, music (put them in <dataDir>/media)
       # photos = true;         # Immich: your own Google Photos (phone app backs up automatically)
       # photosAI = true;       # Immich's faces + "search by what's in it" (~1 GB RAM)
+      # arr = true;            # Radarr + Sonarr + Prowlarr (needs media and torrent)
+      # seerr = true;          # the request page for films/shows
+      # ai = true;             # Open WebUI on your tailnet (default: on if the ai/assistant module is)
       # backups = true;        # receives your other machines' daily backups (Tailscale only)
       # backupsAppendOnly = false;  # true: machines can add backups but never delete them
       # address = "nix2";      # how other devices reach this machine (MagicDNS name); default: hostName

@@ -60,6 +60,20 @@ never depend on DNS there. It still asks its own Pi-hole first for everything el
 
 `homelab setup` prints these steps (and the BenOS / VPN / Minecraft ones) any time.
 
+## Films and shows, and your local AI
+
+| What | Address | For |
+|---|---|---|
+| Radarr / Sonarr | `http://radarr.home.arpa` / `http://sonarr.home.arpa` | Find, download and file films / shows |
+| Prowlarr | `http://prowlarr.home.arpa` | The sources those search (add yours under Indexers) |
+| Seerr | `http://requests.home.arpa` | A request page for films and shows |
+| Open WebUI | `http://ai.home.arpa` | Chat with this machine's models (with the `ai` or `assistant` module) |
+
+Radarr, Sonarr, Prowlarr and Transmission connect themselves (`homelab arr-setup`
+redoes anything missing). Logins: `homelab passwords`. You still add indexers in
+Prowlarr and sign Seerr in to Jellyfin (`homelab setup`). Open WebUI has no login:
+anyone on your tailnet can use it.
+
 ## Keep it locked down
 
 Your tailnet is the only way in, so secure it: two-factor on your sign-in, approve new devices yourself,
@@ -178,6 +192,10 @@ time you turn Minecraft on. Set up **Backups** per server in the panel. Backups 
 `/var/lib/crafty/backups`.
 
 ## Torrents and Proton VPN
+
+With no config at `/etc/homelab/protonvpn.conf`, one is picked up from `~/Downloads`
+or `~/Sync/vpn` within a minute. To choose: `homelab vpn use FILE`. Give torrents
+their own config: sharing the everyday VPN's key makes the two drop each other.
 
 Transmission runs in its own network namespace whose only way out is a Proton WireGuard tunnel. If the VPN
 is down, torrents have no internet at all; nothing falls back to your home IP. Setup is `homelab setup`
