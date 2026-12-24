@@ -133,6 +133,38 @@ let
   webSocket = forwardSocket (arr && vpnOn);
   webProxy = forwardProxy (arr && vpnOn);
 
+  # ── BenOS server chat and Tunnels (pkgs/scripts/server-chat.py) ──
+  # A local model you talk to from BenOS. It can only do the fixed actions in
+  # that script, and restarts/downloads wait for your Approve.
+  chat = (h.chat or false) && benosUrl != "" && aiOn;
+  chatServices = lib.filterAttrs (_: units: units != [ ]) {
+    jellyfin = lib.optional (on "media") "jellyfin.service";
+    immich = lib.optionals (on "photos") ([ "immich-server.service" ]
+      ++ lib.optional photosAI "immich-machine-learning.service");
+    nextcloud = lib.optional (on "cloud") "phpfpm-nextcloud.service";
+    gitea = lib.optional (on "git") "gitea.service";
+    freshrss = lib.optional (on "rss") "phpfpm-freshrss.service";
+    pihole = lib.optional (on "pihole") "pihole-ftl.service";
+    searxng = lib.optional (on "search") "searx.service";
+    transmission = lib.optional torrent "transmission.service";
+    radarr = lib.optional arr "radarr.service";
+    sonarr = lib.optional arr "sonarr.service";
+    prowlarr = lib.optional arr "prowlarr.service";
+    seerr = lib.optional seerr "seerr.service";
+    open-webui = lib.optional aiOn "open-webui.service";
+    ollama = [ "ollama.service" ];
+    torrent-vpn = lib.optional vpnOn "torrent-netns.service";
+  };
+  # Services whose traffic can be switched: name -> the user they run as.
+  routable = lib.optionalAttrs vpnOn (lib.filterAttrs (n: _: chatServices ? ${n}) {
+    jellyfin = "jellyfin"; immich = "immich"; nextcloud = "nextcloud"; gitea = "gitea"; freshrss = "freshrss";
+  });
+  fixedRoutes = lib.optionalAttrs vpnOn (lib.genAttrs
+      (lib.filter (n: chatServices ? ${n}) [ "transmission" "radarr" "sonarr" "prowlarr" ]) (_: "vpn"))
+    // lib.optionalAttrs searchVpn ({ searxng = "vpn"; } // lib.optionalAttrs aiOn { "ai-web-reading" = "vpn"; })
+    // lib.optionalAttrs (on "pihole") { pihole = "home"; };
+  routesFile = "/var/lib/homelab-chat/routes.json";
+
   # ── Reverse proxy + names ──
   proxyOn = h.proxy or true;
   domain = h.domain or "home.arpa";            # RFC 8375: reserved for home networks, never on the internet
@@ -305,6 +337,7 @@ let
         ++ lib.optionals (on "photos") ([ "immich-server" ] ++ lib.optional photosAI "immich-machine-learning")
         ++ [ "tailscaled" ]
         ++ lib.optional (benosUrl != "") "benos-agent"
+        ++ lib.optional chat "homelab-chat"
       )})
       show() { printf '  %-14s %s\n' "$1" "$2"; }
       vpn() {
@@ -659,7 +692,7 @@ in
     wants = [ "network-online.target" ];
     after = [ "network-online.target" ];
     unitConfig.ConditionPathExists = vpnConf;      # no config yet → no namespace → no torrents
-    path = with pkgs; [ iproute2 wireguard-tools gnugrep gnused coreutils ];
+    path = with pkgs; [ iproute2 wireguard-tools gnugrep gnused coreutils ] ++ lib.optional chat pkgs.nftables;
     serviceConfig = { Type = "oneshot"; RemainAfterExit = true; };
     script = ''
       set -eu
@@ -693,6 +726,11 @@ in
       ip -n ${ns} route add default dev wg-proton
       if printf '%s' "$addrs" | grep -q ':'; then ip -n ${ns} -6 route add default dev wg-proton; fi
 
+      ${lib.optionalString chat ''
+      # Services switched to the VPN on the Tunnels page send through here.
+      ip netns exec ${ns} sh -c 'echo 1 > /proc/sys/net/ipv4/ip_forward'
+      ip netns exec ${ns} nft 'add table ip homelab; add chain ip homelab out { type nat hook postrouting priority 100; }; add rule ip homelab out oifname "wg-proton" masquerade'
+      ''}
       mkdir -p /etc/netns/${ns}
       echo "nameserver ''${dns%%,*}" > /etc/netns/${ns}/resolv.conf
     '';
@@ -1096,18 +1134,28 @@ in
   networking.firewall.allowedTCPPortRanges = lib.optional mc { from = 25565; to = 25575; };
   networking.firewall.allowedUDPPortRanges = lib.optional mc { from = 19132; to = 19133; };
   # You may switch it on and off without a password.
-  security.polkit.extraConfig = lib.mkIf mc ''
+  security.polkit.enable = lib.mkIf chat true;
+  security.polkit.extraConfig = lib.mkMerge [ (lib.mkIf mc ''
     polkit.addRule(function (action, subject) {
       if (action.id == "org.freedesktop.systemd1.manage-units" &&
           action.lookup("unit") == "${craftyUnit}" && subject.user == "${s.username}") {
         return polkit.Result.YES;
       }
     });
-  '';
+  '')
+  # The server chat may restart exactly these units, and nothing else.
+  (lib.mkIf chat ''
+    polkit.addRule(function(action, subject) {
+      var units = ${builtins.toJSON (lib.concatLists (lib.attrValues chatServices) ++ [ "homelab-routes.service" ])};
+      if (action.id == "org.freedesktop.systemd1.manage-units" && subject.user == "homelab-chat" &&
+          action.lookup("verb") == "restart" && units.indexOf(action.lookup("unit")) >= 0) {
+        return polkit.Result.YES;
+      }
+    });
+  '') ];
 
   # ── BenOS agent: reports these to your dashboard's Lab page ───────────────
-  # The agent script is fetched from your BenOS itself (so it always matches the
-  # server), cached, and the last good copy is used if BenOS is unreachable.
+  # The token stays in /etc/benos-agent.env (see `homelab setup`).
   systemd.services.benos-agent = lib.mkIf (benosUrl != "") {
     description = "BenOS agent (reports homelab health to ${benosUrl})";
     wantedBy = [ "multi-user.target" ];
@@ -1119,18 +1167,12 @@ in
       BENOS_SERVICES_FILE = "${servicesJson}";
       BENOS_DISK_PATH = h.benos.diskPath or "/";
     };
-    script = ''
-      f="$STATE_DIRECTORY/benos-agent.mjs"
-      if ${pkgs.curl}/bin/curl -fsS --max-time 20 "$BENOS_URL/agent/benos-agent.mjs" -o "$f.new"; then
-        mv "$f.new" "$f"
-      fi
-      [ -s "$f" ] || { echo "Couldn't download the agent from $BENOS_URL yet."; exit 1; }
-      exec ${pkgs.nodejs_22}/bin/node "$f"
-    '';
+    # The agent's code ships with this config (a copy of BenOS's
+    # public/agent/benos-agent.mjs): the website can't change what runs here.
+    script = "exec ${pkgs.nodejs_22}/bin/node ${../pkgs/scripts/benos-agent.mjs}";
     serviceConfig = {
       EnvironmentFile = "/etc/benos-agent.env";
       DynamicUser = true;
-      StateDirectory = "benos-agent";
       Restart = "always";
       RestartSec = 30;
       NoNewPrivileges = true;
@@ -1138,4 +1180,46 @@ in
       ProtectHome = true;
     };
   };
+
+  # ── Server chat runner and route switches ──
+  users.users.homelab-chat = lib.mkIf chat {
+    isSystemUser = true; group = "homelab-chat";
+    extraGroups = [ "systemd-journal" ];              # to read service logs
+  };
+  users.groups.homelab-chat = lib.mkIf chat { };
+  systemd.services.homelab-chat = lib.mkIf chat {
+    description = "Server chat from BenOS (local model, fixed actions)";
+    wantedBy = [ "multi-user.target" ];
+    wants = [ "network-online.target" ];
+    after = [ "network-online.target" "ollama.service" ];
+    unitConfig.ConditionPathExists = "/etc/benos-agent.env";    # same token as the agent
+    path = [ config.systemd.package ];
+    environment = {
+      BENOS_URL = benosUrl;
+      SERVICES = builtins.toJSON chatServices;
+      ROUTABLE = builtins.toJSON (builtins.attrNames routable);
+      FIXED_ROUTES = builtins.toJSON fixedRoutes;
+      ROUTES_FILE = routesFile;
+      VPN_STATE = vpnState;
+      DISK_PATH = if (s.aiModelsDir or null) != null then s.aiModelsDir else "/var/lib";
+    };
+    serviceConfig = {
+      ExecStart = "${pkgs.python3}/bin/python3 -u ${../pkgs/scripts/server-chat.py}";
+      EnvironmentFile = "/etc/benos-agent.env";
+      User = "homelab-chat"; StateDirectory = "homelab-chat"; StateDirectoryMode = "0755";
+      Restart = "always"; RestartSec = 30;
+      NoNewPrivileges = true; ProtectSystem = "strict"; ProtectHome = true; PrivateTmp = true;
+    };
+  };
+  systemd.services.homelab-routes = lib.mkIf (chat && routable != { }) {
+    description = "Apply which services use the VPN";
+    wantedBy = [ "multi-user.target" "torrent-netns.service" ];
+    after = [ "torrent-netns.service" ];
+    # routes are in place before a switched service starts sending anything
+    before = lib.concatMap (n: chatServices.${n}) (builtins.attrNames routable);
+    path = [ pkgs.iproute2 ];
+    environment = { ROUTABLE_USERS = builtins.toJSON routable; ROUTES_FILE = routesFile; };
+    serviceConfig = { Type = "oneshot"; ExecStart = "${pkgs.python3}/bin/python3 ${../pkgs/scripts/homelab-routes.py}"; };
+  };
+
 }

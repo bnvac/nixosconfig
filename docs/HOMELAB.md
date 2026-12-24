@@ -84,6 +84,18 @@ libraries, tells Radarr and Sonarr to notify Jellyfin, and signs Seerr in with
 both added (`homelab passwords`). Only the search sources in Prowlarr are yours
 to add. `homelab dns` points every tailnet device at this Pi-hole.
 
+## Server chat and Tunnels (BenOS)
+
+With `homelab.chat = true;` (and `homelab.benos.url` set, `ai` on), BenOS → Lab has:
+
+- **Server chat:** pick a model on this server and describe the problem. It can read
+  status and logs; restarting a service or downloading a model waits for your Approve.
+  Nothing else is possible: the list is in `pkgs/scripts/server-chat.py`, not on the website.
+- **Tunnels:** which services use the VPN. Jellyfin, Immich, Nextcloud, Gitea and FreshRSS
+  can be switched; download apps and search stay on it. Their name lookups stay on home DNS.
+
+Pick a model that supports tools, e.g. `ollama pull qwen2.5-coder:7b` or a Qwen3 model.
+
 ## Keep it locked down
 
 Your tailnet is the only way in, so secure it: two-factor on your sign-in, approve new devices yourself,
