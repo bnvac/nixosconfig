@@ -17,6 +17,12 @@ anytime.
 
 <!-- MEMORY_UPDATE_START -->
 ### Update: 2026-12-24
+* **Decisions/Changes**: New `model-share` timer (shared/ollama.nix, pkgs/scripts/model-share.py): GGUFs from Unsloth Studio, LM Studio, the HF cache and ~/Downloads are registered in Ollama (hard link on the same disk, copy across disks), so Open WebUI lists them; `ai-models share` runs it now; off with `ai.shareModels = false`. Radarr, Sonarr and Prowlarr now run inside the torrent VPN namespace (PrivateUsers forced off), with socket proxies for their web pages; no VPN config means they don't run.
+* **Known Bugs/Gaps**: One direction only (studio → Ollama). Model sharing tested against real Ollama; the namespace setup is only built/evaluated, not run. "AI studio" was taken to mean Unsloth Studio. Chat templates for imported GGUFs are Ollama's best guess. Seerr's TMDB lookups stay on the normal connection.
+<!-- MEMORY_UPDATE_END -->
+
+<!-- MEMORY_UPDATE_START -->
+### Update: 2026-12-24
 * **Decisions/Changes**: The user's server is `live` running the MooreOS `homelab` module (not the nixserver repo). Added to homelab: Radarr, Sonarr, Prowlarr (`homelab.arr`) and Seerr (`homelab.seerr`), wired by `homelab-arr-setup` (logins, library folders, Transmission, Prowlarr apps); Open WebUI on the tailnet at ai.home.arpa (`homelab.ai`, shared/open-webui.nix); torrent VPN config is picked up from ~/Downloads or ~/Sync/vpn, or `homelab vpn use FILE`. Transmission umask 002 so hardlinks work.
 * **Known Bugs/Gaps**: Not yet run on `live`; Transmission/Torrent VPN tiles being down is presumed to be the missing /etc/homelab/protonvpn.conf (need `homelab vpn`). Indexers and Seerr sign-in are manual. Prowlarr searches over the normal connection, not the VPN. Open WebUI has no login. Open, user's call: keep Immich, notes app (Obsidian+Syncthing suggested; SilverBullet needs HTTPS), what "NOCA" means. nixserver repo appears unused.
 <!-- MEMORY_UPDATE_END -->

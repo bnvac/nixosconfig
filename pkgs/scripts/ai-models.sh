@@ -5,6 +5,7 @@
 #   ai-models get REPO|LINK   install owner/name or a huggingface.co link
 #   ai-models list            what's installed, and how much room is left
 #   ai-models rm [NAME]       remove an Ollama model
+#   ai-models share           add models downloaded in Unsloth/LM Studio now
 #   ai-models disk            choose the partition models live on (never formats)
 #
 # GGUF models (the ones that run locally) go straight into Ollama:
@@ -134,19 +135,24 @@ case "${1:-}" in
   list|ls) list ;;
   rm|remove) rm_model "${2:-}" ;;
   disk) disk ;;
+  share)
+    echo "Looking for models from Unsloth Studio, LM Studio, Hugging Face and Downloads…"
+    /run/wrappers/bin/sudo systemctl start model-share
+    journalctl -u model-share -n 20 --no-pager -o cat | grep '^model-share:' || echo "Nothing new." ;;
   -h|--help|help)
-    echo "ai-models | search WORDS | get REPO|LINK | list | rm [NAME] | disk" ;;
+    echo "ai-models | search WORDS | get REPO|LINK | list | rm [NAME] | disk | share" ;;
   "")
     while true; do
       a=$(gum choose --header "Local AI models — $(where | head -1)" \
             "Search Hugging Face" "Paste a Hugging Face link" "Installed models" \
-            "Remove a model" "Choose the models partition" "Quit") || exit 0
+            "Add models from Unsloth / LM Studio" "Remove a model" "Choose the models partition" "Quit") || exit 0
       case "$a" in
         # each in a subshell: cancelling a picker comes back here
         Search*) ( search ) || true ;;
         Paste*) l=$(gum input --placeholder "https://huggingface.co/owner/name  or  owner/name") && [ -n "$l" ] && { ( get "$l" ) || true; } ;;
         Installed*) ( list ) || true ;;
         Remove*) ( rm_model ) || true ;;
+        Add*) ( "$0" share ) || true ;;
         Choose*) ( disk ) || true ;;
         Quit) exit 0 ;;
       esac
