@@ -729,7 +729,11 @@ in
     # default: on a Wi-Fi that uses the same addresses as home (most do,
     # 192.168.1.x), they'd send that Wi-Fi's own traffic home instead and
     # break it. settings: tailscaleAcceptRoutes = true; to reach home devices.
-    extraSetFlags = [ "--operator=${s.username}"
+    # Use the tailnet's DNS (your home server's Pi-hole) by itself. dns-guard
+    # below steps back if it stops answering. tailscaleDns = false: don't.
+    extraSetFlags = lib.optional (!(lib.elem "homelab" picked.on))
+                      "--accept-dns=${lib.boolToString (s.tailscaleDns or true)}"
+                    ++ [ "--operator=${s.username}"
                       "--accept-routes=${lib.boolToString (s.tailscaleAcceptRoutes or false)}" ];
   };
   # DNS guard: Tailscale can hand this machine your home server's DNS (Pi-hole,

@@ -230,6 +230,7 @@ let
     put freshrss "$(gen)"
     put searx.env "SEARX_SECRET_KEY=$(gen)$(gen)"
     put transmission-password "$(gen)"
+    ${lib.optionalString (on "media") ''put jellyfin-password "$(gen)"''}
     ${lib.optionalString arr ''
     put arr-password "$(gen)"
     for app in radarr sonarr prowlarr; do
@@ -257,6 +258,24 @@ let
       MOVIES = "${dataDir}/media/Films"; SHOWS = "${dataDir}/media/Shows";
     };
     text = builtins.readFile ../pkgs/scripts/arr-setup.sh;
+  };
+
+  mediaSetup = pkgs.writeShellApplication {
+    name = "homelab-media-setup";
+    runtimeInputs = with pkgs; [ coreutils curl jq ];
+    runtimeEnv = {
+      SECRETS = secrets; LOGIN_USER = s.username;
+      MOVIES = "${dataDir}/media/Films"; SHOWS = "${dataDir}/media/Shows";
+      SEERR_URL = if seerr then "http://127.0.0.1:${toString ports.seerr}" else "";
+      JELLYFIN_FROM_ARR = if vpnOn then vethHost else "127.0.0.1";
+      ARR = if arr then "1" else "0";
+    };
+    text = builtins.readFile ../pkgs/scripts/media-setup.sh;
+  };
+  tailnetDns = pkgs.writeShellApplication {
+    name = "homelab-tailnet-dns";
+    runtimeInputs = with pkgs; [ coreutils curl jq tailscale ];
+    text = builtins.readFile ../pkgs/scripts/tailnet-dns.sh;
   };
 
   homelab = pkgs.writeShellApplication {
@@ -340,8 +359,9 @@ let
           ;;
         arr-setup)
           ${if !arr then ''echo "Radarr/Sonarr are off."'' else ''
-          /run/wrappers/bin/sudo systemctl restart homelab-arr-setup && journalctl -u homelab-arr-setup -n 15 --no-pager''}
+          /run/wrappers/bin/sudo systemctl restart homelab-arr-setup homelab-media-setup && journalctl -u homelab-arr-setup -u homelab-media-setup -n 20 --no-pager''}
           ;;
+        dns) ${if on "pihole" then "exec ${tailnetDns}/bin/homelab-tailnet-dns" else ''echo "Pi-hole is off."''} ;;
         search-test)
           q="''${2:-nixos}"
           r=$(curl -fsS --max-time 30 -G "http://127.0.0.1:${toString ports.search}/search" \
@@ -370,6 +390,7 @@ let
           ${lib.optionalString (on "cloud") ''show Nextcloud "admin / $($sudo cat ${secrets}/nextcloud-admin)"''}
           ${lib.optionalString (on "rss") ''show FreshRSS "$($sudo cat ${secrets}/freshrss)"''}
           ${lib.optionalString (on "torrent") ''show Transmission "$($sudo cat ${secrets}/transmission-password)"''}
+          ${lib.optionalString (on "media") ''show Jellyfin/Seerr "$($sudo cat ${secrets}/jellyfin-password)  (unless you made your own account)"''}
           ${lib.optionalString arr ''
           show Radarr/Sonarr "$($sudo cat ${secrets}/arr-password)  (Prowlarr too)"
           show "Radarr API key" "$($sudo cat ${secrets}/radarr-apikey)"
@@ -398,6 +419,7 @@ let
       2. Passwords:               homelab passwords
       3. Gitea account:           homelab git-admin
       4. Tailscale DNS (makes the names and ad-blocking work on every device):
+         Easiest:  homelab dns   (asks for a Tailscale API token once). Or by hand:
          login.tailscale.com/admin/dns → Nameservers → Add nameserver → Custom →
          this machine's 100.x address (tailscale ip -4) → turn on "Override DNS servers".
          Then ${if names then "http://home.${domain}" else "http://${addr}/"} lists everything.
@@ -419,11 +441,11 @@ let
            homelab vpn          # should say ONLINE with a Proton exit IP
       ${lib.optionalString arr ''
       Films & shows (once):
-         a. ${canon "media" ports.media}: make your Jellyfin account; add libraries ${dataDir}/media/Films and /Shows.
+         a. Jellyfin, its libraries, Radarr/Sonarr/Transmission and Seerr are set up for you.
+            Sign in to Jellyfin and Seerr as ${s.username} ('homelab passwords').
          b. ${canon "prowlarr" ports.prowlarr}: log in (homelab passwords), Indexers → Add: the sources to search.
             Radarr, Sonarr and Transmission are already connected ('homelab arr-setup' redoes what's missing).
-         c. ${canon "requests" ports.seerr}: sign in with Jellyfin (server 127.0.0.1 port 8096), then add
-            Radarr (127.0.0.1:7878) and Sonarr (127.0.0.1:8989) with the API keys from 'homelab passwords'.''}
+         c. Ask for something at ${canon "requests" ports.seerr}.''}
       8. Minecraft:               homelab minecraft on   → open the control panel, log in with
          'homelab passwords', create a server (Fabric/Forge/NeoForge for mods, Paper for plugins),
          upload mods under Files → mods/. 'homelab minecraft off' when you're done.
@@ -432,7 +454,7 @@ let
       Full guide: /etc/nixos/docs/HOMELAB.md
       EOF
           ;;
-        *) echo "usage: homelab [status|vpn [use [FILE]]|arr-setup|minecraft on|off|status|panel|search-test [query]|passwords|git-admin [name] [email]|setup]"; exit 2 ;;
+        *) echo "usage: homelab [status|vpn [use [FILE]]|arr-setup|dns|minecraft on|off|status|panel|search-test [query]|passwords|git-admin [name] [email]|setup]"; exit 2 ;;
       esac
     '';
   };
@@ -507,7 +529,7 @@ in
   systemd.services.homelab-secrets = {
     description = "Make homelab passwords (first boot only)";
     wantedBy = [ "multi-user.target" ];
-    before = [ "nextcloud-setup.service" "freshrss-config.service" "transmission.service" "searx-init.service" "searx.service" ]
+    before = lib.optional (on "media") "homelab-media-setup.service" ++ [ "nextcloud-setup.service" "freshrss-config.service" "transmission.service" "searx-init.service" "searx.service" ]
       ++ lib.optionals arr [ "radarr.service" "sonarr.service" "prowlarr.service" ];
     requiredBy = lib.optional (on "cloud") "nextcloud-setup.service"
       ++ lib.optional (on "rss") "freshrss-config.service"
@@ -821,6 +843,19 @@ in
     serviceConfig = { Type = "oneshot"; ExecStart = "${arrSetup}/bin/homelab-arr-setup";
                       Restart = "on-failure"; RestartSec = 30; };
   };
+
+  # Jellyfin's account and libraries, and everything plugged into it.
+  systemd.services.homelab-media-setup = lib.mkIf (on "media") {
+    description = "Set up Jellyfin and connect Radarr, Sonarr and Seerr to it";
+    wantedBy = [ "multi-user.target" ] ++ lib.optional vpnOn "torrent-netns.service";
+    after = [ "jellyfin.service" "homelab-secrets.service" ]
+      ++ lib.optional arr "homelab-arr-setup.service" ++ lib.optional seerr "seerr.service";
+    wants = [ "jellyfin.service" ];
+    serviceConfig = { Type = "oneshot"; ExecStart = "${mediaSetup}/bin/homelab-media-setup";
+                      Restart = "on-failure"; RestartSec = 60; };
+  };
+  # Radarr/Sonarr (inside the VPN) reach Jellyfin over the link to this machine.
+  networking.firewall.interfaces.vpn-host.allowedTCPPorts = lib.mkIf (vpnOn && arr && on "media") [ ports.media ];
 
   # Open WebUI (shared/open-webui.nix): listen for the tailnet too (firewall).
   services.open-webui.host = lib.mkIf aiOn "0.0.0.0";
