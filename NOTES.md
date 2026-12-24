@@ -17,6 +17,12 @@ anytime.
 
 <!-- MEMORY_UPDATE_START -->
 ### Update: 2026-12-24
+* **Decisions/Changes**: `ai` module adds `agent-git` (GitHub + Gitea for Claude Code and OpenCode via MCP; tokens stay in gh/tea), `claude-local` (Claude Code on an Ollama model), `opencode` (local models listed), `t3` (installs npm `t3` on first run). Ollama context now 32768 (`ai.contextLength`).
+* **Known Bugs/Gaps**: Not run with a real local model, a real GitHub sign-in, or on NixOS. Small local models are weak at tool use; 65536 context is better if VRAM allows.
+<!-- MEMORY_UPDATE_END -->
+
+<!-- MEMORY_UPDATE_START -->
+### Update: 2026-12-24
 * **Decisions/Changes**: New `homelab-media-setup` (pkgs/scripts/media-setup.sh): makes the Jellyfin account and Films/Shows libraries, adds the Jellyfin notification to Radarr/Sonarr, signs Seerr in and adds both. `homelab dns` (tailnet-dns.sh) sets the tailnet's nameserver to this Pi-hole with override, via a Tailscale API token typed once. MooreOS clients now run `--accept-dns=true` (off: `tailscaleDns = false`); dns-guard still falls back.
 * **Known Bugs/Gaps**: `homelab dns` only stub-tested: the Tailscale request shape is unconfirmed; manual fallback is printed. Prowlarr indexers are still added by hand. A Jellyfin the user already set up is left alone (needs an API key file).
 <!-- MEMORY_UPDATE_END -->

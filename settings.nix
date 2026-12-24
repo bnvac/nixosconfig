@@ -235,6 +235,12 @@ let
       # dashboard = [ { key = "jellyfin"; name = "Jellyfin"; url = "http://nix2:8096"; check = "http://127.0.0.1:8096/health"; } ];
     };
 
+    # ── Local AI (`ai` module) ─────────────────────────────────────────────────
+    # ai = {
+    #   contextLength = 32768;   # what a model holds at once; 65536 suits coding agents if the GPU has room
+    #   shareModels = true;      # add models downloaded in Unsloth/LM Studio to Ollama
+    # };
+
     # ── Your machines (`sync` module) ──────────────────────────────────────────
     # Easiest: `devlink pin <code>` on two machines links them (no IDs needed).
     # To declare them instead, list every machine's Syncthing ID by its host

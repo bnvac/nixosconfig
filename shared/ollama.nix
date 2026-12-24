@@ -39,7 +39,11 @@ in {
     package = if gpu == "nvidia" then pkgs.ollama-cuda
               else if gpu == "none" then pkgs.ollama
               else pkgs.ollama-vulkan;
-    environmentVariables = lib.mkIf (gpu != "nvidia" && gpu != "none") { OLLAMA_VULKAN = "1"; };
+    environmentVariables = {
+      # How much a model can hold at once. Ollama's default (4k on most cards)
+      # is far too small for coding agents; more needs more GPU memory.
+      OLLAMA_CONTEXT_LENGTH = toString ((s.ai or { }).contextLength or 32768);
+    } // lib.optionalAttrs (gpu != "nvidia" && gpu != "none") { OLLAMA_VULKAN = "1"; };
   } // lib.optionalAttrs own {
     # A fixed user: files on another partition must keep one owner (the
     # default throwaway user gets a new id now and then).
