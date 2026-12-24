@@ -17,6 +17,12 @@ anytime.
 
 <!-- MEMORY_UPDATE_START -->
 ### Update: 2026-12-24
+* **Decisions/Changes**: New `homelab-media-setup` (pkgs/scripts/media-setup.sh): makes the Jellyfin account and Films/Shows libraries, adds the Jellyfin notification to Radarr/Sonarr, signs Seerr in and adds both. `homelab dns` (tailnet-dns.sh) sets the tailnet's nameserver to this Pi-hole with override, via a Tailscale API token typed once. MooreOS clients now run `--accept-dns=true` (off: `tailscaleDns = false`); dns-guard still falls back.
+* **Known Bugs/Gaps**: `homelab dns` only stub-tested: the Tailscale request shape is unconfirmed; manual fallback is printed. Prowlarr indexers are still added by hand. A Jellyfin the user already set up is left alone (needs an API key file).
+<!-- MEMORY_UPDATE_END -->
+
+<!-- MEMORY_UPDATE_START -->
+### Update: 2026-12-24
 * **Decisions/Changes**: New `model-share` timer (shared/ollama.nix, pkgs/scripts/model-share.py): GGUFs from Unsloth Studio, LM Studio, the HF cache and ~/Downloads are registered in Ollama (hard link on the same disk, copy across disks), so Open WebUI lists them; `ai-models share` runs it now; off with `ai.shareModels = false`. Radarr, Sonarr and Prowlarr now run inside the torrent VPN namespace (PrivateUsers forced off), with socket proxies for their web pages; no VPN config means they don't run.
 * **Known Bugs/Gaps**: One direction only (studio → Ollama). Model sharing tested against real Ollama; the namespace setup is only built/evaluated, not run. "AI studio" was taken to mean Unsloth Studio. Chat templates for imported GGUFs are Ollama's best guess. Seerr's TMDB lookups stay on the normal connection.
 <!-- MEMORY_UPDATE_END -->

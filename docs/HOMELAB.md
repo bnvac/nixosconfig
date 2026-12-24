@@ -77,6 +77,13 @@ redoes anything missing). Logins: `homelab passwords`. You still add indexers in
 Prowlarr and sign Seerr in to Jellyfin (`homelab setup`). Open WebUI has no login:
 anyone on your tailnet can use it.
 
+## Everything set up for you
+
+On first start the server makes your Jellyfin account and its Films/Shows
+libraries, tells Radarr and Sonarr to notify Jellyfin, and signs Seerr in with
+both added (`homelab passwords`). Only the search sources in Prowlarr are yours
+to add. `homelab dns` points every tailnet device at this Pi-hole.
+
 ## Keep it locked down
 
 Your tailnet is the only way in, so secure it: two-factor on your sign-in, approve new devices yourself,

@@ -248,6 +248,7 @@ let
     # Use the routes your home server shares (homelab.lanSubnet: reach your
     # printer/router from anywhere). Off by default: on a Wi-Fi with the same
     # addresses as home it would break that Wi-Fi.
+    # tailscaleDns = true;     # use the tailnet's DNS (your Pi-hole); false: keep the network's
     tailscaleAcceptRoutes = false;
     syncIds = { desktop = ""; laptop = ""; };   # older two-machine form, still works
   };
