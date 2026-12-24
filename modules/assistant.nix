@@ -63,15 +63,10 @@ let
   });
 in
 {
-  imports = if isDesktop then [ ../shared/ollama.nix ] else [ ];   # Ollama itself
+  imports = if isDesktop then [ ../shared/open-webui.nix ] else [ ];   # Ollama + Open WebUI
 
   # ── local model stack — desktop only (the laptop uses an API brain) ────────
   # (Ollama: shared/ollama.nix, also pulled in by the `ai` module.)
-  services.open-webui = lib.mkIf isDesktop {
-    enable = true; port = 8088; openFirewall = false;
-    environment = { OLLAMA_API_BASE_URL = "http://127.0.0.1:11434"; WEBUI_AUTH = "False"; };
-  };
-
   # ── voice models fetched once to ~/.local/share/jarvis (used by Neb) ───────
   systemd.user.services.neb-voice-setup = {
     description = "Fetch Neb's whisper + piper voice models";
@@ -113,7 +108,7 @@ in
     { label = "Neb's workspace"; run = "xdotool key super+9; exec neb-space"; }
   ];
   my.selfhosted = { "Neb" = "http://127.0.0.1:7000"; }
-    // lib.optionalAttrs isDesktop { "Open-WebUI" = "http://127.0.0.1:8088"; };
+    // lib.optionalAttrs isDesktop { "Open-WebUI" = lib.mkDefault "http://127.0.0.1:8088"; };
 
   my.packages = with pkgs; [
     neb                                   # neb / neb tui / neb ask / neb chat

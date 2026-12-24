@@ -6,6 +6,12 @@
 #   FreshRSS     RSS reader (works with phone RSS apps)    :8090
 #   Transmission torrents, web UI, ONLY through Proton VPN :9091
 #   SearXNG      private metasearch                        :8888
+#   Jellyfin     films, shows, music                       :8096
+#   Radarr       finds and files films                     :7878
+#   Sonarr       the same for TV shows                     :8989
+#   Prowlarr     the search sources Radarr/Sonarr use      :9696
+#   Seerr        "I want to watch this" request page       :5055
+#   Open WebUI   chat with this machine's local AI         :8088  (if the ai module is on)
 #   Minecraft    Crafty control panel (worlds, mods)       :8443  OFF until `homelab minecraft on`
 #
 # Nice names: Caddy on port 80 gives each one a name — http://git.home.arpa,
@@ -57,6 +63,10 @@ let
   backupsOn = on "backups";
   photosAI = h.photosAI or true;                 # Immich's face + "dog on a beach" search (~1 GB RAM)
   benosUrl = h.benos.url or "";
+  arr = h.arr or (on "media" && on "torrent");   # Radarr, Sonarr, Prowlarr
+  seerr = h.seerr or (arr && on "media");
+  # Local AI in the browser, over Tailscale: on when this machine has the AI.
+  aiOn = h.ai or (lib.any (m: lib.elem m (import ../picker.nix lib).on) [ "ai" "assistant" ]);
 
   # ── Torrent VPN (Proton WireGuard in a network namespace) ──
   torrent = on "torrent";
@@ -88,6 +98,7 @@ let
     pihole = 8053; git = 3002; gitSsh = 2222; cloud = 8091;
     rss = 8090; torrent = 9091; search = 8888; crafty = 8443;
     backup = 8010; media = 8096; photos = 2283;
+    radarr = 7878; sonarr = 8989; prowlarr = 9696; seerr = 5055; ai = 8088;
   };
   url = p: "http://${addr}:${toString p}";
 
@@ -129,6 +140,16 @@ let
         check = "http://127.0.0.1:${toString ports.media}/health"; }
       { key = "immich"; enable = on "photos"; name = "Immich"; sub = "photos"; port = ports.photos;
         check = "http://127.0.0.1:${toString ports.photos}/api/server/ping"; }
+      { key = "radarr"; enable = arr; name = "Radarr"; sub = "radarr"; port = ports.radarr;
+        check = "http://127.0.0.1:${toString ports.radarr}/ping"; }
+      { key = "sonarr"; enable = arr; name = "Sonarr"; sub = "sonarr"; port = ports.sonarr;
+        check = "http://127.0.0.1:${toString ports.sonarr}/ping"; }
+      { key = "prowlarr"; enable = arr; name = "Prowlarr"; sub = "prowlarr"; port = ports.prowlarr;
+        check = "http://127.0.0.1:${toString ports.prowlarr}/ping"; }
+      { key = "seerr"; enable = seerr; name = "Seerr"; sub = "requests"; port = ports.seerr;
+        check = "http://127.0.0.1:${toString ports.seerr}/api/v1/status"; }
+      { key = "open-webui"; enable = aiOn; name = "Open-WebUI"; sub = "ai"; port = ports.ai;
+        check = "http://127.0.0.1:${toString ports.ai}/health"; }
     ]);
   # Minecraft's panel is listed and proxied but not health-checked: it's off on purpose most of the time.
   minecraftEntry = { name = "Minecraft (Crafty)"; url = if names then "http://minecraft.${domain}" else "https://${addr}:${toString ports.crafty}";
@@ -184,11 +205,34 @@ let
     put freshrss "$(gen)"
     put searx.env "SEARX_SECRET_KEY=$(gen)$(gen)"
     put transmission-password "$(gen)"
+    ${lib.optionalString arr ''
+    put arr-password "$(gen)"
+    for app in radarr sonarr prowlarr; do
+      put "$app-apikey" "$(${pkgs.openssl}/bin/openssl rand -hex 16)"
+      printf '%s__AUTH__APIKEY=%s\n' "''${app^^}" "$(cat "${secrets}/$app-apikey")" > "${secrets}/$app.env"
+    done''}
     # Transmission wants its credentials as JSON merged into settings.json.
     printf '{"rpc-username":"%s","rpc-password":"%s"}' "${s.username}" "$(cat ${secrets}/transmission-password)" \
       > ${secrets}/transmission.json
     ${lib.optionalString (on "rss") "chown freshrss ${secrets}/freshrss"}
   '';
+
+  vpnAdopt = pkgs.writeShellApplication {
+    name = "homelab-vpn-adopt";
+    runtimeInputs = with pkgs; [ coreutils gnused networkmanager ];
+    runtimeEnv = { USER_HOME = "/home/${s.username}"; CONF = vpnConf; };
+    text = builtins.readFile ../pkgs/scripts/homelab-vpn-adopt.sh;
+  };
+  arrSetup = pkgs.writeShellApplication {
+    name = "homelab-arr-setup";
+    runtimeInputs = with pkgs; [ coreutils curl jq ];
+    runtimeEnv = {
+      SECRETS = secrets; LOGIN_USER = s.username;
+      TORRENT_HOST = if vpnOn then vethNs else "127.0.0.1";
+      MOVIES = "${dataDir}/media/Films"; SHOWS = "${dataDir}/media/Shows";
+    };
+    text = builtins.readFile ../pkgs/scripts/arr-setup.sh;
+  };
 
   homelab = pkgs.writeShellApplication {
     name = "homelab";
@@ -205,6 +249,9 @@ let
         ++ lib.optional (on "search") "searx"
         ++ lib.optional backupsOn "restic-rest-server.socket"
         ++ lib.optional (on "media") "jellyfin"
+        ++ lib.optionals arr [ "radarr" "sonarr" "prowlarr" ]
+        ++ lib.optional seerr "seerr"
+        ++ lib.optional aiOn "open-webui"
         ++ lib.optionals (on "photos") ([ "immich-server" ] ++ lib.optional photosAI "immich-machine-learning")
         ++ [ "tailscaled" ]
         ++ lib.optional (benosUrl != "") "benos-agent"
@@ -218,11 +265,20 @@ let
           *)    echo "✗ Torrent VPN: OFFLINE (''${st#down }) — torrents are paused by the kill switch, nothing leaks" ;;
         esac
         ${lib.optionalString portForward ''[ -s /run/homelab/vpn-port ] && echo "  forwarded port $(cat /run/homelab/vpn-port)"''}
-        [ -e ${vpnConf} ] || echo "  No Proton config yet: see 'homelab setup' step 7."
+        [ -e ${vpnConf} ] || echo "  No Proton config yet: 'homelab vpn use FILE' (or see 'homelab setup' step 7)."
         ''}
       }
       case "''${1:-status}" in
-        vpn) vpn ;;
+        vpn)
+          if [ "''${2:-}" = use ]; then
+            ${lib.optionalString (!vpnOn) ''echo "The torrent VPN is off in settings."; exit 1''}
+            f=''${3:-}
+            /run/wrappers/bin/sudo ${vpnAdopt}/bin/homelab-vpn-adopt ''${f:+"$(realpath "$f")"} \
+              || { echo "No usable WireGuard config found: homelab vpn use /path/to/file.conf"; exit 1; }
+            /run/wrappers/bin/sudo systemctl restart torrent-netns transmission
+            /run/wrappers/bin/sudo systemctl start torrent-vpn-check
+          fi
+          vpn ;;
         minecraft|mc)
           ${if !mc then ''echo "Minecraft is off in settings (homelab.minecraft = false)."; exit 1'' else ''
           panel="https://127.0.0.1:${toString ports.crafty}"
@@ -257,6 +313,10 @@ let
           esac
           ''}
           ;;
+        arr-setup)
+          ${if !arr then ''echo "Radarr/Sonarr are off."'' else ''
+          /run/wrappers/bin/sudo systemctl restart homelab-arr-setup && journalctl -u homelab-arr-setup -n 15 --no-pager''}
+          ;;
         search-test)
           q="''${2:-nixos}"
           r=$(curl -fsS --max-time 30 -G "http://127.0.0.1:${toString ports.search}/search" \
@@ -285,6 +345,10 @@ let
           ${lib.optionalString (on "cloud") ''show Nextcloud "admin / $($sudo cat ${secrets}/nextcloud-admin)"''}
           ${lib.optionalString (on "rss") ''show FreshRSS "$($sudo cat ${secrets}/freshrss)"''}
           ${lib.optionalString (on "torrent") ''show Transmission "$($sudo cat ${secrets}/transmission-password)"''}
+          ${lib.optionalString arr ''
+          show Radarr/Sonarr "$($sudo cat ${secrets}/arr-password)  (Prowlarr too)"
+          show "Radarr API key" "$($sudo cat ${secrets}/radarr-apikey)"
+          show "Sonarr API key" "$($sudo cat ${secrets}/sonarr-apikey)"''}
           ${lib.optionalString (on "pihole") ''show Pi-hole "no password: only your tailnet can reach it"''}
           ${lib.optionalString (on "git") ''show Gitea "make your account: homelab git-admin"''}
           ${lib.optionalString mc ''
@@ -328,6 +392,13 @@ let
            sudo install -D -m 600 ~/Downloads/<file>.conf ${vpnConf}
            sudo systemctl restart torrent-netns transmission
            homelab vpn          # should say ONLINE with a Proton exit IP
+      ${lib.optionalString arr ''
+      Films & shows (once):
+         a. ${canon "media" ports.media}: make your Jellyfin account; add libraries ${dataDir}/media/Films and /Shows.
+         b. ${canon "prowlarr" ports.prowlarr}: log in (homelab passwords), Indexers → Add: the sources to search.
+            Radarr, Sonarr and Transmission are already connected ('homelab arr-setup' redoes what's missing).
+         c. ${canon "requests" ports.seerr}: sign in with Jellyfin (server 127.0.0.1 port 8096), then add
+            Radarr (127.0.0.1:7878) and Sonarr (127.0.0.1:8989) with the API keys from 'homelab passwords'.''}
       8. Minecraft:               homelab minecraft on   → open the control panel, log in with
          'homelab passwords', create a server (Fabric/Forge/NeoForge for mods, Paper for plugins),
          upload mods under Files → mods/. 'homelab minecraft off' when you're done.
@@ -336,14 +407,15 @@ let
       Full guide: /etc/nixos/docs/HOMELAB.md
       EOF
           ;;
-        *) echo "usage: homelab [status|vpn|minecraft on|off|status|panel|search-test [query]|passwords|git-admin [name] [email]|setup]"; exit 2 ;;
+        *) echo "usage: homelab [status|vpn [use [FILE]]|arr-setup|minecraft on|off|status|panel|search-test [query]|passwords|git-admin [name] [email]|setup]"; exit 2 ;;
       esac
     '';
   };
 in
 {
   disabledModules = [ "services/web-apps/immich.nix" ];
-  imports = [ "${unstableSrc}/nixos/modules/services/web-apps/immich.nix" ];
+  imports = [ "${unstableSrc}/nixos/modules/services/web-apps/immich.nix" ]
+    ++ lib.optional aiOn ../shared/open-webui.nix;
   assertions = [{
     assertion = s.device == "desktop";
     message = "The homelab module keeps the machine awake 24/7; it's meant for a desktop (settings.device = \"desktop\").";
@@ -410,11 +482,13 @@ in
   systemd.services.homelab-secrets = {
     description = "Make homelab passwords (first boot only)";
     wantedBy = [ "multi-user.target" ];
-    before = [ "nextcloud-setup.service" "freshrss-config.service" "transmission.service" "searx-init.service" "searx.service" ];
+    before = [ "nextcloud-setup.service" "freshrss-config.service" "transmission.service" "searx-init.service" "searx.service" ]
+      ++ lib.optionals arr [ "radarr.service" "sonarr.service" "prowlarr.service" ];
     requiredBy = lib.optional (on "cloud") "nextcloud-setup.service"
       ++ lib.optional (on "rss") "freshrss-config.service"
       ++ lib.optional (on "torrent") "transmission.service"
-      ++ lib.optional (on "search") "searx.service";
+      ++ lib.optional (on "search") "searx.service"
+      ++ lib.optionals arr [ "radarr.service" "sonarr.service" "prowlarr.service" ];
     serviceConfig = { Type = "oneshot"; RemainAfterExit = true; ExecStart = makeSecrets; };
   };
 
@@ -499,6 +573,7 @@ in
     settings = {
       download-dir = "${dataDir}/torrents";
       incomplete-dir = "${dataDir}/torrents/.incomplete";
+      umask = "002";                        # Radarr/Sonarr (same group) can hardlink what's downloaded
       rpc-bind-address = "0.0.0.0";
       rpc-port = ports.torrent;
       rpc-authentication-required = true;
@@ -516,6 +591,8 @@ in
   users.users.${s.username}.extraGroups = lib.optional torrent "transmission";
   systemd.tmpfiles.rules = lib.optional torrent "d ${dataDir}/torrents 0775 transmission transmission -"
     ++ lib.optional (on "media") "d ${dataDir}/media 2775 ${s.username} jellyfin -"     # Jellyfin's library
+    ++ lib.optionals arr [ "d ${dataDir}/media/Films 2775 ${s.username} jellyfin -"
+                           "d ${dataDir}/media/Shows 2775 ${s.username} jellyfin -" ]
     ++ lib.optional (on "photos") "d ${dataDir}/photos 0750 immich immich -";          # Immich's photos
 
   # ── Torrent VPN ───────────────────────────────────────────────────────────
@@ -620,10 +697,14 @@ in
   # home? Notifies your desktop when the answer changes.
   systemd.services.torrent-vpn-check = lib.mkIf vpnOn {
     description = "Check the torrent VPN and notify on change";
-    path = with pkgs; [ curl iproute2 coreutils gnugrep gnused libnotify util-linux ];
+    path = with pkgs; [ curl iproute2 coreutils gnugrep gnused libnotify util-linux systemd vpnAdopt ];
     serviceConfig.Type = "oneshot";
     script = ''
       mkdir -p /run/homelab
+      # No config yet: take one that's already on this machine.
+      if [ ! -e ${vpnConf} ] && homelab-vpn-adopt; then
+        systemctl restart torrent-netns transmission || true
+      fi
       prev=$(cat ${vpnState} 2>/dev/null || echo none)
       if [ ! -e ${vpnConf} ]; then now="down no Proton config at ${vpnConf}"
       elif ! ip netns list | grep -qw ${ns}; then now="down namespace not running (systemctl status torrent-netns)"
@@ -684,6 +765,31 @@ in
   # The GPU transcodes when a device can't play a format.
   services.jellyfin = lib.mkIf (on "media") { enable = true; };
   users.users.jellyfin.extraGroups = lib.mkIf (on "media") [ "video" "render" ];
+
+  # ── Films & shows: Radarr, Sonarr, Prowlarr, Seerr ───────────────────────
+  # Prowlarr holds the sources to search; Radarr (films) and Sonarr (shows)
+  # pick a release, hand it to Transmission (inside the VPN), then file it in
+  # <dataDir>/media for Jellyfin. Seerr is the friendly "I want this" page.
+  # Note: the searching itself (Prowlarr) goes over your normal connection.
+  services.radarr = lib.mkIf arr { enable = true; environmentFiles = [ "${secrets}/radarr.env" ]; };
+  services.sonarr = lib.mkIf arr { enable = true; environmentFiles = [ "${secrets}/sonarr.env" ]; };
+  services.prowlarr = lib.mkIf arr { enable = true; environmentFiles = [ "${secrets}/prowlarr.env" ]; };
+  services.seerr = lib.mkIf seerr { enable = true; port = ports.seerr; };
+  users.users.radarr.extraGroups = lib.mkIf arr [ "transmission" "jellyfin" ];
+  users.users.sonarr.extraGroups = lib.mkIf arr [ "transmission" "jellyfin" ];
+  systemd.services.radarr.serviceConfig.UMask = lib.mkIf arr (lib.mkForce "0002");
+  systemd.services.sonarr.serviceConfig.UMask = lib.mkIf arr (lib.mkForce "0002");
+  systemd.services.homelab-arr-setup = lib.mkIf arr {
+    description = "Connect Radarr, Sonarr, Prowlarr and Transmission";
+    wantedBy = [ "multi-user.target" ];
+    after = [ "radarr.service" "sonarr.service" "prowlarr.service" "homelab-secrets.service" ];
+    wants = [ "radarr.service" "sonarr.service" "prowlarr.service" ];
+    serviceConfig = { Type = "oneshot"; ExecStart = "${arrSetup}/bin/homelab-arr-setup";
+                      Restart = "on-failure"; RestartSec = 30; };
+  };
+
+  # Open WebUI (shared/open-webui.nix): listen for the tailnet too (firewall).
+  services.open-webui.host = lib.mkIf aiOn "0.0.0.0";
 
   # ── Immich: your own Google Photos ───────────────────────────────────────
   # The Immich phone app backs up your camera roll here automatically

@@ -16,6 +16,12 @@ anytime.
   `wallpapers`, `rice`, `backup`, `tidy`, `site-push`, `neb-*`, etc.).
 
 <!-- MEMORY_UPDATE_START -->
+### Update: 2026-12-24
+* **Decisions/Changes**: The user's server is `live` running the MooreOS `homelab` module (not the nixserver repo). Added to homelab: Radarr, Sonarr, Prowlarr (`homelab.arr`) and Seerr (`homelab.seerr`), wired by `homelab-arr-setup` (logins, library folders, Transmission, Prowlarr apps); Open WebUI on the tailnet at ai.home.arpa (`homelab.ai`, shared/open-webui.nix); torrent VPN config is picked up from ~/Downloads or ~/Sync/vpn, or `homelab vpn use FILE`. Transmission umask 002 so hardlinks work.
+* **Known Bugs/Gaps**: Not yet run on `live`; Transmission/Torrent VPN tiles being down is presumed to be the missing /etc/homelab/protonvpn.conf (need `homelab vpn`). Indexers and Seerr sign-in are manual. Prowlarr searches over the normal connection, not the VPN. Open WebUI has no login. Open, user's call: keep Immich, notes app (Obsidian+Syncthing suggested; SilverBullet needs HTTPS), what "NOCA" means. nixserver repo appears unused.
+<!-- MEMORY_UPDATE_END -->
+
+<!-- MEMORY_UPDATE_START -->
 ### Update: 2026-12-16
 * **Decisions/Changes**: New `radio` module (ON by default) for handheld ham radios; the user has a TIDRADIO. A udev rule matches programming-cable chips (CH340/Prolific/FTDI/CP210x) and the AIOC, makes `/dev/radio`, and starts the user unit `radio-plugged@%k` via SYSTEMD_USER_WANTS. That shows a notification with actions: CHIRP, plus Direwolf/QSSTV for the AIOC. RTL-SDR plug-ins get their own pop-up. `radio` = dmenu picker; `radio status` (which port to pick in CHIRP), `call`, `aprs` (writes a Direwolf config for the AIOC with PTT CM108), `quiet` (silences plain-cable pop-ups, since Arduinos share the chips). Apps: chirp, direwolf, qsstv, gpredict, gqrx, sdrpp, rtl-sdr, xastir.
 * **Known Bugs/Gaps**: Tested only against a fake sysfs with stub notify/launch, never with a real cable or real udev. Not yet confirmed: SYSTEMD_USER_WANTS firing, whether dunst's action UI suits the user (middle-click or Ctrl+Shift+.), and the AIOC's ALSA card name (`AllInOneCable`). No HF/CAT tools (wsjtx/fldigi/rigctld) on purpose; the TIDRADIO has no CAT port.
