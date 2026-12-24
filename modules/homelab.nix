@@ -113,11 +113,15 @@ let
     wantedBy = [ "torrent-netns.service" ];
     serviceConfig = inNs // { PrivateUsers = lib.mkForce false; };
   };
-  webSocket = p: lib.mkIf (arr && vpnOn) {
+  # Searching (yours and your AI's) goes out through the VPN too: SearXNG runs
+  # inside it, and the pages the AI reads are fetched through a proxy there.
+  searchVpn = vpnOn && (h.searchVpn or true) && on "search";
+  proxyPort = 8118;
+  forwardSocket = enable: p: lib.mkIf enable {
     wantedBy = [ "sockets.target" ];
     listenStreams = [ "0.0.0.0:${toString p}" ];
   };
-  webProxy = name: p: lib.mkIf (arr && vpnOn) {
+  forwardProxy = enable: name: p: lib.mkIf enable {
     description = "Proxy to ${name}'s web page inside the VPN namespace";
     requires = [ "${name}-web.socket" ];
     after = [ "${name}-web.socket" ];
@@ -126,6 +130,8 @@ let
       DynamicUser = true; PrivateTmp = true; NoNewPrivileges = true;
     };
   };
+  webSocket = forwardSocket (arr && vpnOn);
+  webProxy = forwardProxy (arr && vpnOn);
 
   # ── Reverse proxy + names ──
   proxyOn = h.proxy or true;
@@ -695,6 +701,8 @@ in
 
   systemd.services.transmission = lib.mkIf vpnOn {
     bindsTo = [ "torrent-netns.service" ];           # VPN namespace gone → Transmission stops
+    partOf = [ "torrent-netns.service" ];            # … and it comes back with it
+    wantedBy = [ "torrent-netns.service" ];
     after = [ "torrent-netns.service" ];
     # A private user namespace can't join a namespace owned by the host's.
     serviceConfig = inNs // { PrivateUsers = false; };
@@ -828,6 +836,15 @@ in
   systemd.services.radarr = lib.mkIf arr (lib.mkMerge [ inVpn { serviceConfig.UMask = lib.mkForce "0002"; } ]);
   systemd.services.sonarr = lib.mkIf arr (lib.mkMerge [ inVpn { serviceConfig.UMask = lib.mkForce "0002"; } ]);
   systemd.services.prowlarr = lib.mkIf arr inVpn;
+  # ── Search through the VPN ──
+  systemd.sockets.searx-web = forwardSocket searchVpn ports.search;
+  systemd.services.searx-web = forwardProxy searchVpn "searx" ports.search;
+  services.tinyproxy = lib.mkIf (searchVpn && aiOn) {
+    enable = true;
+    settings = { Listen = vethNs; Port = proxyPort; Allow = vethHost; };
+  };
+  systemd.services.tinyproxy = lib.mkIf (searchVpn && aiOn) inVpn;
+
   systemd.sockets.radarr-web = webSocket ports.radarr;
   systemd.sockets.sonarr-web = webSocket ports.sonarr;
   systemd.sockets.prowlarr-web = webSocket ports.prowlarr;
@@ -859,6 +876,24 @@ in
 
   # Open WebUI (shared/open-webui.nix): listen for the tailnet too (firewall).
   services.open-webui.host = lib.mkIf aiOn "0.0.0.0";
+  # Its web search uses your SearXNG, and it reads pages through the VPN proxy.
+  # (Settings you've saved in its admin page win over the two search ones.)
+  services.open-webui.environment = lib.mkIf (aiOn && on "search") ({
+    ENABLE_WEB_SEARCH = "True";
+    WEB_SEARCH_ENGINE = "searxng";
+    SEARXNG_QUERY_URL = "http://127.0.0.1:${toString ports.search}/search?q=<query>";
+  } // lib.optionalAttrs searchVpn rec {
+    HTTP_PROXY = "http://${vethNs}:${toString proxyPort}";
+    HTTPS_PROXY = HTTP_PROXY;
+    NO_PROXY = "127.0.0.1,localhost,::1,.${domain},.ts.net";
+  });
+  # And it can't go round the proxy: only this machine, your tailnet (and home
+  # network with homelab.lan) are reachable for it at all.
+  systemd.services.open-webui.serviceConfig = lib.mkIf (aiOn && searchVpn) {
+    IPAddressDeny = "any";
+    IPAddressAllow = [ "localhost" "10.200.200.0/30" "100.64.0.0/10" "fd7a:115c:a1e0::/48" ]
+      ++ lib.optionals lan [ "192.168.0.0/16" "10.0.0.0/8" "172.16.0.0/12" ];
+  };
 
   # ── Immich: your own Google Photos ───────────────────────────────────────
   # The Immich phone app backs up your camera roll here automatically
@@ -976,7 +1011,8 @@ in
       cache = { db_url = "/var/cache/searx/faviconcache.db"; MAINTENANCE_MODE = "auto"; };
     };
   };
-  systemd.services.searx.serviceConfig.CacheDirectory = lib.mkIf (on "search") "searx";
+  systemd.services.searx = lib.mkIf (on "search")
+    (lib.mkMerge [ { serviceConfig.CacheDirectory = "searx"; } (lib.mkIf searchVpn inVpn) ]);
 
   # ── Reverse proxy (Caddy) ─────────────────────────────────────────────────
   # Port 80, Tailscale only (+ LAN with homelab.lan). Plain http: Tailscale

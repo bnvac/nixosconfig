@@ -224,6 +224,7 @@ let
       # proxy = true;          # nice names (http://git.home.arpa …) via Caddy + Pi-hole; ports keep working
       # domain = "home.arpa";  # the names' suffix (home.arpa is reserved for home networks)
       # minecraft = true;      # Crafty control panel installed; the server stays OFF until `homelab minecraft on`
+      # searchVpn = true;      # SearXNG and the AI's web reading use that VPN too
       # torrentVpn = true;     # Transmission only through Proton VPN (kill switch); false = home IP
       # vpnPortForward = true; # ask Proton for a forwarded port (P2P servers, NAT-PMP on in the config)
       # dnsUpstreams = [ "9.9.9.9" "149.112.112.112" ];   # Pi-hole's upstream DNS (Quad9)
