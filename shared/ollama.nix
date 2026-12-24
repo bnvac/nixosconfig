@@ -10,19 +10,29 @@
 #
 # API on http://127.0.0.1:11434 only (not opened in the firewall).
 #
+# Models downloaded elsewhere (Unsloth Studio, LM Studio, Hugging Face,
+# ~/Downloads) are added to Ollama by themselves, within a couple of minutes
+# (pkgs/scripts/model-share.py; `ai-models share` does it now). So they show
+# up in Open WebUI too. Off: ai.shareModels = false.
+#
 # Models on their own partition (settings, or just run `ai-models disk`):
 #   aiModelsDir = "/mnt/models";                          # where models live
 #   aiModelsDevice = "/dev/disk/by-uuid/…";               # optional: mount it there
 # Ollama's models go to <dir>/ollama, Hugging Face downloads (Unsloth,
 # transformers, `hf download`) to <dir>/huggingface. Mounted with nofail: a
 # missing disk never stops the machine booting (Ollama just waits for it).
-{ pkgs, lib, ... }:
+{ config, pkgs, lib, ... }:
 let
   s = import ../settings.nix;
   gpu = s.gpu or "none";
   dir = s.aiModelsDir or null;
   dev = s.aiModelsDevice or null;
   own = dir != null;
+  home = "/home/${s.username}";
+  share = (s.ai or { }).shareModels or true;
+  shareDirs = lib.optional own "${dir}/huggingface/hub" ++ map (d: "${home}/${d}") [
+    ".cache/huggingface/hub" ".lmstudio/models" ".cache/lm-studio/models" ".unsloth" "Downloads"
+  ];
 in {
   services.ollama = {
     enable = true;
@@ -45,6 +55,25 @@ in {
     "d ${dir}/ollama 0755 ollama ollama -"
     "d ${dir}/huggingface 0775 ${s.username} users -"
   ];
+  systemd.services.model-share = lib.mkIf share {
+    description = "Add models downloaded elsewhere to Ollama";
+    after = [ "ollama.service" ];
+    path = [ pkgs.coreutils ];
+    environment = {
+      SHARE_DIRS = lib.concatStringsSep ":" shareDirs;
+      OLLAMA_MODELS = config.services.ollama.models;
+      STATE_FILE = "/var/lib/model-share/state.json";
+    };
+    script = ''
+      SHARE_USER_UID=$(id -u ${s.username}) exec ${pkgs.python3}/bin/python3 ${../pkgs/scripts/model-share.py}
+    '';
+    serviceConfig = { Type = "oneshot"; StateDirectory = "model-share"; Nice = 15; IOSchedulingClass = "idle"; };
+  };
+  systemd.timers.model-share = lib.mkIf share {
+    wantedBy = [ "timers.target" ];
+    timerConfig = { OnBootSec = "2min"; OnUnitInactiveSec = "2min"; };
+  };
+
   environment.sessionVariables = lib.mkIf own {
     HF_HOME = "${dir}/huggingface";
     AI_MODELS_DIR = dir;

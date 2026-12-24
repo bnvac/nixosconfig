@@ -37,7 +37,8 @@
 # Passwords are made on this machine the first time (never in git) and kept in
 # /var/lib/homelab/secrets. `homelab passwords` shows them.
 #
-# Torrents + Proton VPN: Transmission runs inside its own network namespace
+# Torrents + Proton VPN: Transmission (and Radarr, Sonarr and Prowlarr, so
+# their searching goes the same way) runs inside its own network namespace
 # whose only way out is a WireGuard tunnel to Proton. If the tunnel is down it
 # has no internet at all (a kill switch by construction, not a firewall rule
 # that can be forgotten), and DNS goes through Proton too. Needs a Proton
@@ -101,6 +102,30 @@ let
     radarr = 7878; sonarr = 8989; prowlarr = 9696; seerr = 5055; ai = 8088;
   };
   url = p: "http://${addr}:${toString p}";
+
+  # Radarr/Sonarr/Prowlarr inside the torrent VPN: they exist only while the
+  # tunnel's namespace does (no config → they don't run), and this machine
+  # reaches their web pages through a small forwarder per app.
+  inVpn = lib.mkIf vpnOn {
+    bindsTo = [ "torrent-netns.service" ];
+    partOf = [ "torrent-netns.service" ];
+    after = [ "torrent-netns.service" ];
+    wantedBy = [ "torrent-netns.service" ];
+    serviceConfig = inNs // { PrivateUsers = lib.mkForce false; };
+  };
+  webSocket = p: lib.mkIf (arr && vpnOn) {
+    wantedBy = [ "sockets.target" ];
+    listenStreams = [ "0.0.0.0:${toString p}" ];
+  };
+  webProxy = name: p: lib.mkIf (arr && vpnOn) {
+    description = "Proxy to ${name}'s web page inside the VPN namespace";
+    requires = [ "${name}-web.socket" ];
+    after = [ "${name}-web.socket" ];
+    serviceConfig = {
+      ExecStart = "${config.systemd.package}/lib/systemd/systemd-socket-proxyd ${vethNs}:${toString p}";
+      DynamicUser = true; PrivateTmp = true; NoNewPrivileges = true;
+    };
+  };
 
   # ── Reverse proxy + names ──
   proxyOn = h.proxy or true;
@@ -228,7 +253,7 @@ let
     runtimeInputs = with pkgs; [ coreutils curl jq ];
     runtimeEnv = {
       SECRETS = secrets; LOGIN_USER = s.username;
-      TORRENT_HOST = if vpnOn then vethNs else "127.0.0.1";
+      TORRENT_HOST = "127.0.0.1";   # with the VPN they're all inside it together
       MOVIES = "${dataDir}/media/Films"; SHOWS = "${dataDir}/media/Shows";
     };
     text = builtins.readFile ../pkgs/scripts/arr-setup.sh;
@@ -581,7 +606,7 @@ in
       # With the VPN, the web UI is reached through a proxy on this machine, so
       # requests arrive from the namespace's link; who may use the proxy is the
       # firewall's call (tailnet, + LAN with homelab.lan).
-      rpc-whitelist = if vpnOn then "127.0.0.1,${vethHost}"
+      rpc-whitelist = if vpnOn then "127.0.0.1,${vethHost},${vethNs}"
         else "127.0.0.1,100.*.*.*" + lib.optionalString lan ",192.168.*.*,10.*.*.*";
       rpc-host-whitelist-enabled = false;
       ratio-limit-enabled = true; ratio-limit = 2.0;
@@ -770,18 +795,27 @@ in
   # Prowlarr holds the sources to search; Radarr (films) and Sonarr (shows)
   # pick a release, hand it to Transmission (inside the VPN), then file it in
   # <dataDir>/media for Jellyfin. Seerr is the friendly "I want this" page.
-  # Note: the searching itself (Prowlarr) goes over your normal connection.
+  # With the torrent VPN on, all three live inside it: searches and grabs
+  # leave through Proton, and without a VPN config they don't run at all.
   services.radarr = lib.mkIf arr { enable = true; environmentFiles = [ "${secrets}/radarr.env" ]; };
   services.sonarr = lib.mkIf arr { enable = true; environmentFiles = [ "${secrets}/sonarr.env" ]; };
   services.prowlarr = lib.mkIf arr { enable = true; environmentFiles = [ "${secrets}/prowlarr.env" ]; };
   services.seerr = lib.mkIf seerr { enable = true; port = ports.seerr; };
   users.users.radarr.extraGroups = lib.mkIf arr [ "transmission" "jellyfin" ];
   users.users.sonarr.extraGroups = lib.mkIf arr [ "transmission" "jellyfin" ];
-  systemd.services.radarr.serviceConfig.UMask = lib.mkIf arr (lib.mkForce "0002");
-  systemd.services.sonarr.serviceConfig.UMask = lib.mkIf arr (lib.mkForce "0002");
+  systemd.services.radarr = lib.mkIf arr (lib.mkMerge [ inVpn { serviceConfig.UMask = lib.mkForce "0002"; } ]);
+  systemd.services.sonarr = lib.mkIf arr (lib.mkMerge [ inVpn { serviceConfig.UMask = lib.mkForce "0002"; } ]);
+  systemd.services.prowlarr = lib.mkIf arr inVpn;
+  systemd.sockets.radarr-web = webSocket ports.radarr;
+  systemd.sockets.sonarr-web = webSocket ports.sonarr;
+  systemd.sockets.prowlarr-web = webSocket ports.prowlarr;
+  systemd.services.radarr-web = webProxy "radarr" ports.radarr;
+  systemd.services.sonarr-web = webProxy "sonarr" ports.sonarr;
+  systemd.services.prowlarr-web = webProxy "prowlarr" ports.prowlarr;
   systemd.services.homelab-arr-setup = lib.mkIf arr {
     description = "Connect Radarr, Sonarr, Prowlarr and Transmission";
-    wantedBy = [ "multi-user.target" ];
+    wantedBy = [ "multi-user.target" ] ++ lib.optional vpnOn "torrent-netns.service";
+    unitConfig.ConditionPathExists = lib.mkIf vpnOn vpnConf;
     after = [ "radarr.service" "sonarr.service" "prowlarr.service" "homelab-secrets.service" ];
     wants = [ "radarr.service" "sonarr.service" "prowlarr.service" ];
     serviceConfig = { Type = "oneshot"; ExecStart = "${arrSetup}/bin/homelab-arr-setup";

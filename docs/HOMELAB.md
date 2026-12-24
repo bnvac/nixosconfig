@@ -69,6 +69,9 @@ never depend on DNS there. It still asks its own Pi-hole first for everything el
 | Seerr | `http://requests.home.arpa` | A request page for films and shows |
 | Open WebUI | `http://ai.home.arpa` | Chat with this machine's models (with the `ai` or `assistant` module) |
 
+With the torrent VPN on, Radarr, Sonarr and Prowlarr run inside it too, so they
+only run once it has a config.
+
 Radarr, Sonarr, Prowlarr and Transmission connect themselves (`homelab arr-setup`
 redoes anything missing). Logins: `homelab passwords`. You still add indexers in
 Prowlarr and sign Seerr in to Jellyfin (`homelab setup`). Open WebUI has no login:
