@@ -300,8 +300,9 @@ let
 
   mediaSetup = pkgs.writeShellApplication {
     name = "homelab-media-setup";
-    runtimeInputs = with pkgs; [ coreutils curl jq ];
+    runtimeInputs = with pkgs; [ coreutils curl jq sqlite ];
     runtimeEnv = {
+      JELLYFIN_DB = "${config.services.jellyfin.dataDir}/data/jellyfin.db";
       SECRETS = secrets; LOGIN_USER = s.username;
       MOVIES = "${dataDir}/media/Films"; SHOWS = "${dataDir}/media/Shows";
       SEERR_URL = if seerr then "http://127.0.0.1:${toString ports.seerr}" else "";
@@ -429,7 +430,7 @@ let
           ${lib.optionalString (on "cloud") ''show Nextcloud "admin / $($sudo cat ${secrets}/nextcloud-admin)"''}
           ${lib.optionalString (on "rss") ''show FreshRSS "$($sudo cat ${secrets}/freshrss)"''}
           ${lib.optionalString (on "torrent") ''show Transmission "$($sudo cat ${secrets}/transmission-password)"''}
-          ${lib.optionalString (on "media") ''show Jellyfin/Seerr "$($sudo cat ${secrets}/jellyfin-password)  (unless you made your own account)"''}
+          ${lib.optionalString (on "media") ''show Jellyfin/Seerr "$($sudo cat ${secrets}/jellyfin-password)  (or your own Jellyfin account, if you made one)"''}
           ${lib.optionalString arr ''
           show Radarr/Sonarr "$($sudo cat ${secrets}/arr-password)  (Prowlarr too)"
           show "Radarr API key" "$($sudo cat ${secrets}/radarr-apikey)"

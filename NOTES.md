@@ -16,6 +16,12 @@ anytime.
   `wallpapers`, `rice`, `backup`, `tidy`, `site-push`, `neb-*`, etc.).
 
 <!-- MEMORY_UPDATE_START -->
+### Update: 2026-12-25
+* **Decisions/Changes**: media-setup needs no clicks even if Jellyfin already has the user's own account: it inserts an API key into jellyfin.db, adds a hidden "homelab" admin for Seerr and makes the user's admins Seerr admins. It now waits for Jellyfin to finish starting (a 503 while booting could skip the setup wizard).
+* **Known Bugs/Gaps**: Not run on `live`. Prowlarr search sources are still the user's to add.
+<!-- MEMORY_UPDATE_END -->
+
+<!-- MEMORY_UPDATE_START -->
 ### Update: 2026-12-24 (server chat and Tunnels)
 * **Decisions/Changes**: `homelab.chat = true` runs `pkgs/scripts/server-chat.py` (BenOS chat: fixed actions, approval for restart/download) and `homelab-routes.py` (per-user policy routing into the VPN namespace for Jellyfin, Immich, Nextcloud, Gitea, FreshRSS). `benos-agent.mjs` is now vendored in pkgs/scripts (keep in step with BenOS); it used to be downloaded from BenOS and run.
 * **Known Bugs/Gaps**: Not run on NixOS: systemd units, polkit, netns NAT with the firewall, IPv6 rules. Small local models are weak at diagnosis. SearXNG/AI reading are fixed on VPN (design said switchable).
