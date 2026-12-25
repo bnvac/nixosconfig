@@ -82,7 +82,9 @@ anyone on your tailnet can use it.
 On first start the server makes your Jellyfin account and its Films/Shows
 libraries, tells Radarr and Sonarr to notify Jellyfin, and signs Seerr in with
 both added (`homelab passwords`). Only the search sources in Prowlarr are yours
-to add. `homelab dns` points every tailnet device at this Pi-hole.
+to add. If you made your own Jellyfin account first, it's kept: setup adds its own API
+key and a hidden `homelab` account, and makes you a Seerr admin.
+`homelab dns` points every tailnet device at this Pi-hole.
 
 ## Server chat and Tunnels (BenOS)
 
