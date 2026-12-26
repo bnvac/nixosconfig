@@ -16,6 +16,12 @@ anytime.
   `wallpapers`, `rice`, `backup`, `tidy`, `site-push`, `neb-*`, etc.).
 
 <!-- MEMORY_UPDATE_START -->
+### Update: 2026-12-26 (live is both desktop and server; VPN services fix)
+* **Decisions/Changes**: The user has ONE machine, `live`: aiFrom now defaults to "local". Unsloth Studio is on 8890 (8888 is SearXNG), always on, on the Lab page. torrent-netns used bare `sh` (not on a unit's PATH), which left every VPN-side service stopped; fixed and covered by `ci/test_netns_unit.sh`.
+* **Known Bugs/Gaps**: Transmission was already down before this bug; needs its journal. Studio's install under a user service is untested on NixOS.
+<!-- MEMORY_UPDATE_END -->
+
+<!-- MEMORY_UPDATE_START -->
 ### Update: 2026-12-26 (Unsloth shared, one store, downloads from BenOS)
 * **Decisions/Changes**: Ollama runs as a fixed user so Unsloth Studio can read its store (OLLAMA_MODELS). Desktop user service shares Studio on tailscale0:8888 with `--disable-tools`. The runner accepts `pull_model` commands from BenOS and downloads in a thread. homelab.chat stays on by default.
 * **Known Bugs/Gaps**: Not run on NixOS: the /var/lib/private/ollama migration, Studio user service, Studio listing Ollama models.

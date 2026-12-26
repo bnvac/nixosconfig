@@ -86,18 +86,16 @@ to add. If you made your own Jellyfin account first, it's kept: setup adds its o
 key and a hidden `homelab` account, and makes you a Seerr admin.
 `homelab dns` points every tailnet device at this Pi-hole.
 
-## The models run on your desktop
+## Where the models run
 
-The server runs none: Open WebUI, the server chat and the agents there use Ollama on your
-desktop over Tailscale, which must be on and awake. It is found by itself (your own devices
-only); `homelab.aiFrom = "name"` picks one, `"local"` runs models on the server instead.
-The desktop needs the `ai` module and one `menu update`. Ollama has no password, so any
-device on your tailnet can use it.
+On this machine. If your models are on another one instead, `homelab.aiFrom = "auto"` (or its
+Tailscale name) uses that machine's Ollama over Tailscale; it needs the `ai` module there.
 
 **One model store.** Downloads from Unsloth Studio, LM Studio and Hugging Face are added to
-Ollama, and Studio lists what Ollama has. **Unsloth Studio** runs on the desktop at
-`http://<desktop>:8888` over Tailscale once you've run `unsloth-studio` there once (sign in
-as `unsloth`; its command-running tools are off for this shared copy). BenOS → Lab → Server
+Ollama, and Studio lists what Ollama has. **Unsloth Studio** is always on at
+`http://<machine>:8890` over Tailscale and on the Lab page (the first start installs it,
+several GB). Sign in as `unsloth`; the first password is in
+`~/.unsloth/studio/auth/.bootstrap_password`. Its command-running tools are off. BenOS → Lab → Server
 chat searches Hugging Face and downloads to that store.
 
 ## Server chat and Tunnels (BenOS)

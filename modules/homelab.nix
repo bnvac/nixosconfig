@@ -99,7 +99,7 @@ let
     pihole = 8053; git = 3002; gitSsh = 2222; cloud = 8091;
     rss = 8090; torrent = 9091; search = 8888; crafty = 8443;
     backup = 8010; media = 8096; photos = 2283;
-    radarr = 7878; sonarr = 8989; prowlarr = 9696; seerr = 5055; ai = 8088;
+    radarr = 7878; sonarr = 8989; prowlarr = 9696; seerr = 5055; ai = 8088; unsloth = 8890;
   };
   url = p: "http://${addr}:${toString p}";
 
@@ -136,9 +136,9 @@ let
   # ── BenOS server chat and Tunnels (pkgs/scripts/server-chat.py) ──
   # A local model you talk to from BenOS. It can only do the fixed actions in
   # that script, and restarts/downloads wait for your Approve.
-  # The models run on your desktop, not here (pkgs/scripts/ai-link.py).
-  # homelab.aiFrom: "auto" finds it, or name it; "local" runs them on this machine.
-  aiFrom = h.aiFrom or "auto";
+  # Models run on this machine. If they live on another one, homelab.aiFrom =
+  # "auto" (or its Tailscale name) uses those instead (pkgs/scripts/ai-link.py).
+  aiFrom = h.aiFrom or "local";
   remoteAi = aiOn && aiFrom != "local";
   chat = (h.chat or true) && benosUrl != "" && aiOn;
   chatServices = lib.filterAttrs (_: units: units != [ ]) {
@@ -217,6 +217,8 @@ let
         check = "http://127.0.0.1:${toString ports.seerr}/api/v1/status"; }
       { key = "open-webui"; enable = aiOn; name = "Open-WebUI"; sub = "ai"; port = ports.ai;
         check = "http://127.0.0.1:${toString ports.ai}/health"; }
+      { key = "unsloth"; enable = aiOn && ((s.ai or { }).serveTailnet or true); name = "Unsloth Studio"; sub = "unsloth";
+        port = ports.unsloth; check = "http://127.0.0.1:${toString ports.unsloth}/"; }
     ]);
   # Minecraft's panel is listed and proxied but not health-checked: it's off on purpose most of the time.
   minecraftEntry = { name = "Minecraft (Crafty)"; url = if names then "http://minecraft.${domain}" else "https://${addr}:${toString ports.crafty}";
@@ -734,8 +736,11 @@ in
 
       ${lib.optionalString chat ''
       # Services switched to the VPN on the Tunnels page send through here.
-      ip netns exec ${ns} sh -c 'echo 1 > /proc/sys/net/ipv4/ip_forward'
-      ip netns exec ${ns} nft 'add table ip homelab; add chain ip homelab out { type nat hook postrouting priority 100; }; add rule ip homelab out oifname "wg-proton" masquerade'
+      # (a service's PATH has no `sh`; and an optional page must never stop
+      # the VPN's own services from starting)
+      { ip netns exec ${ns} ${pkgs.runtimeShell} -c 'echo 1 > /proc/sys/net/ipv4/ip_forward' \
+          && ip netns exec ${ns} nft 'add table ip homelab; add chain ip homelab out { type nat hook postrouting priority 100; }; add rule ip homelab out oifname "wg-proton" masquerade'
+      } || echo "Tunnels: switching services to the VPN won't work (see the error above)"
       ''}
       mkdir -p /etc/netns/${ns}
       echo "nameserver ''${dns%%,*}" > /etc/netns/${ns}/resolv.conf
