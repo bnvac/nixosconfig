@@ -16,6 +16,12 @@ anytime.
   `wallpapers`, `rice`, `backup`, `tidy`, `site-push`, `neb-*`, etc.).
 
 <!-- MEMORY_UPDATE_START -->
+### Update: 2026-12-26 (music, one model folder)
+* **Decisions/Changes**: User chose Jellyfin for music: `<dataDir>/media/Music` + Music library. model-share also exports every Ollama model as `<models>/gguf/<name>/<name>.gguf` (LM Studio sees it as `ollama`).
+* **Known Bugs/Gaps**: Not run on NixOS. Transmission cause unknown (needs its journal).
+<!-- MEMORY_UPDATE_END -->
+
+<!-- MEMORY_UPDATE_START -->
 ### Update: 2026-12-26 (live is both desktop and server; VPN services fix)
 * **Decisions/Changes**: The user has ONE machine, `live`: aiFrom now defaults to "local". Unsloth Studio is on 8890 (8888 is SearXNG), always on, on the Lab page. torrent-netns used bare `sh` (not on a unit's PATH), which left every VPN-side service stopped; fixed and covered by `ci/test_netns_unit.sh`.
 * **Known Bugs/Gaps**: Transmission was already down before this bug; needs its journal. Studio's install under a user service is untested on NixOS.

@@ -299,7 +299,7 @@ let
     runtimeEnv = {
       SECRETS = secrets; LOGIN_USER = s.username;
       TORRENT_HOST = "127.0.0.1";   # with the VPN they're all inside it together
-      MOVIES = "${dataDir}/media/Films"; SHOWS = "${dataDir}/media/Shows";
+      MOVIES = "${dataDir}/media/Films"; SHOWS = "${dataDir}/media/Shows"; MUSIC = "${dataDir}/media/Music";
     };
     text = builtins.readFile ../pkgs/scripts/arr-setup.sh;
   };
@@ -310,7 +310,7 @@ let
     runtimeEnv = {
       JELLYFIN_DB = "${config.services.jellyfin.dataDir}/data/jellyfin.db";
       SECRETS = secrets; LOGIN_USER = s.username;
-      MOVIES = "${dataDir}/media/Films"; SHOWS = "${dataDir}/media/Shows";
+      MOVIES = "${dataDir}/media/Films"; SHOWS = "${dataDir}/media/Shows"; MUSIC = "${dataDir}/media/Music";
       SEERR_URL = if seerr then "http://127.0.0.1:${toString ports.seerr}" else "";
       JELLYFIN_FROM_ARR = if vpnOn then vethHost else "127.0.0.1";
       ARR = if arr then "1" else "0";
@@ -685,6 +685,7 @@ in
   users.users.${s.username}.extraGroups = lib.optional torrent "transmission";
   systemd.tmpfiles.rules = lib.optional torrent "d ${dataDir}/torrents 0775 transmission transmission -"
     ++ lib.optional (on "media") "d ${dataDir}/media 2775 ${s.username} jellyfin -"     # Jellyfin's library
+    ++ lib.optional (on "media") "d ${dataDir}/media/Music 2775 ${s.username} jellyfin -"
     ++ lib.optionals arr [ "d ${dataDir}/media/Films 2775 ${s.username} jellyfin -"
                            "d ${dataDir}/media/Shows 2775 ${s.username} jellyfin -" ]
     ++ lib.optional (on "photos") "d ${dataDir}/photos 0750 immich immich -";          # Immich's photos

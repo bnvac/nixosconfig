@@ -92,7 +92,8 @@ On this machine. If your models are on another one instead, `homelab.aiFrom = "a
 Tailscale name) uses that machine's Ollama over Tailscale; it needs the `ai` module there.
 
 **One model store.** Downloads from Unsloth Studio, LM Studio and Hugging Face are added to
-Ollama, and Studio lists what Ollama has. **Unsloth Studio** is always on at
+Ollama, and Studio lists what Ollama has. Every Ollama model is also a named `.gguf` in
+`<Ollama models>/gguf` (LM Studio gets it as `ollama`), for any other GGUF app. **Unsloth Studio** is always on at
 `http://<machine>:8890` over Tailscale and on the Lab page (the first start installs it,
 several GB). Sign in as `unsloth`; the first password is in
 `~/.unsloth/studio/auth/.bootstrap_password`. Its command-running tools are off. BenOS → Lab → Server
@@ -252,3 +253,9 @@ step 7 (download a WireGuard config from Proton with **NAT-PMP** on, from a P2P 
 | Torrents stuck | `homelab vpn`: if OFFLINE, check `/etc/homelab/protonvpn.conf` and `systemctl status torrent-netns` |
 
 Everything is plain NixOS underneath: `modules/homelab.nix` is the whole server, one section per service.
+
+## Music
+
+Put your files in `<dataDir>/media/Music` (usually `/srv/media/Music`), ideally
+`Artist/Album/track`. Jellyfin adds them to its Music library. On a phone use the Finamp
+app with `http://media.home.arpa` and your Jellyfin login.

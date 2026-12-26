@@ -101,6 +101,7 @@ library() { # name type folder
 }
 library Films movies "$MOVIES" || failed=1
 library Shows tvshows "$SHOWS" || failed=1
+library Music music "$MUSIC" || failed=1
 
 [ "$ARR" = 1 ] || exit "$failed"
 arr() { # app method path [json]

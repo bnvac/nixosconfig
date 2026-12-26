@@ -117,7 +117,48 @@ def put_blob(path, st, sha):
     return "copied (a different disk)"
 
 
+def export():
+    """Every Ollama model as a plainly named .gguf (a link, no second copy) in
+    GGUF_DIR, so LM Studio and other GGUF apps can read the same store."""
+    out = os.environ.get("GGUF_DIR")
+    if not out:
+        return
+    manifests, want = os.path.join(STORE, "manifests"), {}
+    for root, _, files in os.walk(manifests):
+        for f in files:
+            parts = os.path.relpath(os.path.join(root, f), manifests).split(os.sep)[1:]   # drop the registry host
+            if parts[:1] == ["library"]:
+                parts = parts[1:]
+            name = re.sub(r"[^A-Za-z0-9._-]+", "-", "-".join(parts)).strip("-.")
+            try:
+                with open(os.path.join(root, f)) as fh:
+                    layers = json.load(fh)["layers"]
+                for layer in layers:
+                    kind = {"application/vnd.ollama.image.model": "",
+                            "application/vnd.ollama.image.projector": "-mmproj"}.get(layer["mediaType"])
+                    blob = os.path.join(STORE, "blobs", layer["digest"].replace(":", "-"))
+                    if name and kind is not None and os.path.isfile(blob):
+                        want[os.path.join(out, name, f"{name}{kind}.gguf")] = blob
+            except (OSError, ValueError, KeyError, TypeError):
+                continue
+    for link, blob in want.items():
+        os.makedirs(os.path.dirname(link), exist_ok=True)
+        if not os.path.islink(link):
+            os.symlink(blob, link)
+        elif os.readlink(link) != blob:
+            os.unlink(link)
+            os.symlink(blob, link)
+    for root, _, files in os.walk(out, topdown=False):          # removed models
+        for f in files:
+            path = os.path.join(root, f)
+            if os.path.islink(path) and path not in want:
+                os.unlink(path)
+        if root != out and not os.listdir(root):
+            os.rmdir(root)
+
+
 def main():
+    export()
     try:
         have = {m["name"] for m in json.loads(api("GET", "/api/tags"))["models"]}
     except (OSError, ValueError, KeyError):
