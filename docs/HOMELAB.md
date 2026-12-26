@@ -88,7 +88,7 @@ key and a hidden `homelab` account, and makes you a Seerr admin.
 
 ## Server chat and Tunnels (BenOS)
 
-With `homelab.chat = true;` (and `homelab.benos.url` set, `ai` on), BenOS → Lab has:
+With `homelab.benos.url` set and `ai` on (turn it off with `homelab.chat = false;`), BenOS → Lab has:
 
 - **Server chat:** pick a model on this server and describe the problem. It can read
   status and logs; restarting a service or downloading a model waits for your Approve.

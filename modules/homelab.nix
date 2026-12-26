@@ -136,7 +136,7 @@ let
   # ── BenOS server chat and Tunnels (pkgs/scripts/server-chat.py) ──
   # A local model you talk to from BenOS. It can only do the fixed actions in
   # that script, and restarts/downloads wait for your Approve.
-  chat = (h.chat or false) && benosUrl != "" && aiOn;
+  chat = (h.chat or true) && benosUrl != "" && aiOn;
   chatServices = lib.filterAttrs (_: units: units != [ ]) {
     jellyfin = lib.optional (on "media") "jellyfin.service";
     immich = lib.optionals (on "photos") ([ "immich-server.service" ]
