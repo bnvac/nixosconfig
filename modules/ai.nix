@@ -46,7 +46,7 @@
 #              `t3 serve --tailscale-serve` reaches it from your phone.
 #
 # Unsloth Studio — fine-tune / train your own models in a web UI
-# (http://127.0.0.1:8888), export to GGUF and run them in Ollama.
+# (http://127.0.0.1:8890), export to GGUF and run them in Ollama.
 #   unsloth-studio   first run: Unsloth's official installer into
 #              ~/.unsloth/studio (several GB: Python, PyTorch for your GPU —
 #              CUDA on NVIDIA, ROCm on AMD via /dev/kfd). It updates itself:
@@ -199,7 +199,7 @@ let
     text = ''
       home=''${UNSLOTH_STUDIO_HOME:-$HOME/.unsloth/studio}
       bin="$HOME/.local/bin/unsloth"
-      port=''${UNSLOTH_PORT:-8888}
+      port=''${UNSLOTH_PORT:-8890}
       if [ ! -x "$bin" ]; then
         echo "unsloth-studio: first run — installing Unsloth Studio into $home (several GB) …"
         # Theirs, as documented; no autostart service (we start it below), no apt.
@@ -230,29 +230,37 @@ let
   };
 in
 let
-  # Your desktop's models serve the home server too (homelab.aiFrom there).
-  # Ollama has no password: every device on your tailnet can use it.
-  serveTailnet = s.device == "desktop" && !(s.modules.homelab or false) && ((s.ai or { }).serveTailnet or true);
+  # A desktop shares its AI over Tailscale (ai.serveTailnet = false: no).
+  serveTailnet = s.device == "desktop" && ((s.ai or { }).serveTailnet or true);
+  # Without the homelab module, a separate home server can use Ollama here
+  # (homelab.aiFrom there). Ollama has no password: any tailnet device can use it.
+  serveOllama = serveTailnet && !(s.modules.homelab or false);
 in
 {
   imports = [ ../shared/ollama.nix ];
-  services.ollama.host = lib.mkIf serveTailnet "0.0.0.0";   # firewall: Tailscale only
-  networking.firewall.interfaces.tailscale0.allowedTCPPorts = lib.mkIf serveTailnet [ 11434 8888 ];
-  # Once Unsloth Studio is installed (run `unsloth-studio` once), keep it up.
+  services.ollama.host = lib.mkIf serveOllama "0.0.0.0";   # firewall: Tailscale only
+  # (with the homelab module, its own port list opens Studio's)
+  networking.firewall.interfaces.tailscale0.allowedTCPPorts =
+    lib.mkIf serveTailnet ([ 8890 ] ++ lib.optional serveOllama 11434);
+  # Unsloth Studio, always on. The first start installs it (several GB).
   systemd.user.services.unsloth-studio = lib.mkIf serveTailnet {
     description = "Unsloth Studio for your tailnet";
     wantedBy = [ "default.target" ];
-    unitConfig = { ConditionUser = s.username; ConditionPathExists = "%h/.local/bin/unsloth"; };
+    unitConfig.ConditionUser = s.username;
+    path = [ "/run/current-system/sw" ];       # its installer needs sh, tar, …
     environment = {
       UNSLOTH_SERVE = "1";
       NIX_LD = "/run/current-system/sw/share/nix-ld/lib/ld.so";
       NIX_LD_LIBRARY_PATH = "/run/current-system/sw/share/nix-ld/lib";
     } // lib.optionalAttrs ((s.aiModelsDir or null) != null) { HF_HOME = "${s.aiModelsDir}/huggingface"; };
-    serviceConfig = { ExecStart = "${unslothStudio}/bin/unsloth-studio"; Restart = "on-failure"; RestartSec = 30; };
+    serviceConfig = { ExecStart = "${unslothStudio}/bin/unsloth-studio"; Restart = "on-failure"; RestartSec = 300; };
   };
   # PyTorch's ROCm/CUDA wheels (Unsloth) load these through nix-ld.
   programs.nix-ld.libraries = with pkgs; [ libdrm numactl elfutils zlib ];
-  users.users.${s.username}.extraGroups = [ "kvm" "render" ];   # Cowork's VM; /dev/kfd (AMD compute)
+  users.users.${s.username} = {
+    extraGroups = [ "kvm" "render" ];          # Cowork's VM; /dev/kfd (AMD compute)
+    linger = lib.mkIf serveTailnet true;       # Studio is up without a login
+  };
   my.packages = [ pkgs.claude-desktop claude freebuff agentHere aiLocal aiModels unslothStudio pkgs.nodejs
                   agentGit opencode claudeLocal t3 pkgs.gh pkgs.tea ];
 
