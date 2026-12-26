@@ -69,8 +69,13 @@ in {
       SHARE_DIRS = lib.concatStringsSep ":" shareDirs;
       OLLAMA_MODELS = config.services.ollama.models;
       STATE_FILE = "/var/lib/model-share/state.json";
+      GGUF_DIR = "${config.services.ollama.models}/gguf";
     };
     script = ''
+      # LM Studio sees them under "ollama"
+      if [ -d ${home}/.lmstudio/models ] && [ ! -e ${home}/.lmstudio/models/ollama ]; then
+        ln -s ${config.services.ollama.models}/gguf ${home}/.lmstudio/models/ollama
+      fi
       SHARE_USER_UID=$(id -u ${s.username}) exec ${pkgs.python3}/bin/python3 ${../pkgs/scripts/model-share.py}
     '';
     serviceConfig = { Type = "oneshot"; StateDirectory = "model-share"; Nice = 15; IOSchedulingClass = "idle"; };
