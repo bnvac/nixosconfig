@@ -16,6 +16,12 @@ anytime.
   `wallpapers`, `rice`, `backup`, `tidy`, `site-push`, `neb-*`, etc.).
 
 <!-- MEMORY_UPDATE_START -->
+### Update: 2026-12-26 (models on the desktop)
+* **Decisions/Changes**: The server runs no models: `homelab-ai-link` forwards 127.0.0.1:11434 to the desktop's Ollama over Tailscale (`homelab.aiFrom`, default "auto"). Desktops with `ai` open 11434 on tailscale0.
+* **Known Bugs/Gaps**: Not run on NixOS. AI on the server is unavailable while the desktop is off or asleep.
+<!-- MEMORY_UPDATE_END -->
+
+<!-- MEMORY_UPDATE_START -->
 ### Update: 2026-12-26
 * **Decisions/Changes**: `homelab.chat` now defaults to true (still needs `benos.url` and the ai module).
 * **Known Bugs/Gaps**: Model sharing is between apps on one machine only; desktop models don't reach the server.

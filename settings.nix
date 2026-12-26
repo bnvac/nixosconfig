@@ -225,6 +225,7 @@ let
       # domain = "home.arpa";  # the names' suffix (home.arpa is reserved for home networks)
       # minecraft = true;      # Crafty control panel installed; the server stays OFF until `homelab minecraft on`
       # chat = true;           # BenOS server chat + Tunnels (on once benos.url is set and ai is on)
+      # aiFrom = "auto";       # whose models the server uses: "auto", your desktop's Tailscale name, or "local"
       # searchVpn = true;      # SearXNG and the AI's web reading use that VPN too
       # torrentVpn = true;     # Transmission only through Proton VPN (kill switch); false = home IP
       # vpnPortForward = true; # ask Proton for a forwarded port (P2P servers, NAT-PMP on in the config)

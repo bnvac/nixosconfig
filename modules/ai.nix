@@ -222,8 +222,15 @@ let
     '';
   };
 in
+let
+  # Your desktop's models serve the home server too (homelab.aiFrom there).
+  # Ollama has no password: every device on your tailnet can use it.
+  serveTailnet = s.device == "desktop" && !(s.modules.homelab or false) && ((s.ai or { }).serveTailnet or true);
+in
 {
   imports = [ ../shared/ollama.nix ];
+  services.ollama.host = lib.mkIf serveTailnet "0.0.0.0";   # firewall: Tailscale only
+  networking.firewall.interfaces.tailscale0.allowedTCPPorts = lib.mkIf serveTailnet [ 11434 ];
   # PyTorch's ROCm/CUDA wheels (Unsloth) load these through nix-ld.
   programs.nix-ld.libraries = with pkgs; [ libdrm numactl elfutils zlib ];
   users.users.${s.username}.extraGroups = [ "kvm" "render" ];   # Cowork's VM; /dev/kfd (AMD compute)

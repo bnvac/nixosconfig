@@ -8,7 +8,8 @@
 #                 silently falls back to the CPU)
 #   none        → CPU (works; pick a small model, e.g. qwen3.5:4b)
 #
-# API on http://127.0.0.1:11434 only (not opened in the firewall).
+# API on http://127.0.0.1:11434. With the `ai` module a desktop also answers on
+# Tailscale, so the home server can use its models (ai.serveTailnet = false: no).
 #
 # Models downloaded elsewhere (Unsloth Studio, LM Studio, Hugging Face,
 # ~/Downloads) are added to Ollama by themselves, within a couple of minutes
@@ -51,15 +52,15 @@ in {
     models = "${dir}/ollama";
   };
 
-  fileSystems = lib.mkIf (own && dev != null) {
+  fileSystems = lib.mkIf (own && dev != null && config.services.ollama.enable) {
     ${dir} = { device = dev; fsType = "auto"; options = [ "nofail" "x-systemd.device-timeout=10s" ]; };
   };
-  systemd.services.ollama.unitConfig.RequiresMountsFor = lib.mkIf own [ dir ];
-  systemd.tmpfiles.rules = lib.optionals own [
+  systemd.services.ollama.unitConfig.RequiresMountsFor = lib.mkIf (own && config.services.ollama.enable) [ dir ];
+  systemd.tmpfiles.rules = lib.optionals (own && config.services.ollama.enable) [
     "d ${dir}/ollama 0755 ollama ollama -"
     "d ${dir}/huggingface 0775 ${s.username} users -"
   ];
-  systemd.services.model-share = lib.mkIf share {
+  systemd.services.model-share = lib.mkIf (share && config.services.ollama.enable) {
     description = "Add models downloaded elsewhere to Ollama";
     after = [ "ollama.service" ];
     path = [ pkgs.coreutils ];
