@@ -45,10 +45,11 @@ in {
       # is far too small for coding agents; more needs more GPU memory.
       OLLAMA_CONTEXT_LENGTH = toString ((s.ai or { }).contextLength or 32768);
     } // lib.optionalAttrs (gpu != "nvidia" && gpu != "none") { OLLAMA_VULKAN = "1"; };
-  } // lib.optionalAttrs own {
-    # A fixed user: files on another partition must keep one owner (the
-    # default throwaway user gets a new id now and then).
+    # A fixed user: files keep one owner (the default throwaway user gets a new
+    # id now and then), and the store is readable, so Unsloth Studio can use it
+    # too (the throwaway user's is hidden under /var/lib/private).
     user = "ollama";
+  } // lib.optionalAttrs own {
     models = "${dir}/ollama";
   };
 
