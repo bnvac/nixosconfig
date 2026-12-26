@@ -224,7 +224,7 @@ let
       # proxy = true;          # nice names (http://git.home.arpa …) via Caddy + Pi-hole; ports keep working
       # domain = "home.arpa";  # the names' suffix (home.arpa is reserved for home networks)
       # minecraft = true;      # Crafty control panel installed; the server stays OFF until `homelab minecraft on`
-      # chat = false;          # BenOS server chat + Tunnels (needs benos.url and the ai module)
+      # chat = true;           # BenOS server chat + Tunnels (on once benos.url is set and ai is on)
       # searchVpn = true;      # SearXNG and the AI's web reading use that VPN too
       # torrentVpn = true;     # Transmission only through Proton VPN (kill switch); false = home IP
       # vpnPortForward = true; # ask Proton for a forwarded port (P2P servers, NAT-PMP on in the config)

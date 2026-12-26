@@ -16,6 +16,12 @@ anytime.
   `wallpapers`, `rice`, `backup`, `tidy`, `site-push`, `neb-*`, etc.).
 
 <!-- MEMORY_UPDATE_START -->
+### Update: 2026-12-26
+* **Decisions/Changes**: `homelab.chat` now defaults to true (still needs `benos.url` and the ai module).
+* **Known Bugs/Gaps**: Model sharing is between apps on one machine only; desktop models don't reach the server.
+<!-- MEMORY_UPDATE_END -->
+
+<!-- MEMORY_UPDATE_START -->
 ### Update: 2026-12-25
 * **Decisions/Changes**: media-setup needs no clicks even if Jellyfin already has the user's own account: it inserts an API key into jellyfin.db, adds a hidden "homelab" admin for Seerr and makes the user's admins Seerr admins. It now waits for Jellyfin to finish starting (a 503 while booting could skip the setup wizard).
 * **Known Bugs/Gaps**: Not run on `live`. Prowlarr search sources are still the user's to add.
