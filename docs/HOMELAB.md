@@ -94,6 +94,12 @@ only); `homelab.aiFrom = "name"` picks one, `"local"` runs models on the server 
 The desktop needs the `ai` module and one `menu update`. Ollama has no password, so any
 device on your tailnet can use it.
 
+**One model store.** Downloads from Unsloth Studio, LM Studio and Hugging Face are added to
+Ollama, and Studio lists what Ollama has. **Unsloth Studio** runs on the desktop at
+`http://<desktop>:8888` over Tailscale once you've run `unsloth-studio` there once (sign in
+as `unsloth`; its command-running tools are off for this shared copy). BenOS → Lab → Server
+chat searches Hugging Face and downloads to that store.
+
 ## Server chat and Tunnels (BenOS)
 
 With `homelab.benos.url` set and `ai` on (turn it off with `homelab.chat = false;`), BenOS → Lab has:

@@ -56,7 +56,7 @@
 #
 # Menu: Code & engineering → Claude Code / Freebuff asks which project to
 # open it in.
-{ pkgs, lib, ... }:
+{ config, pkgs, lib, ... }:
 let
   s = import ../settings.nix;
   claude = pkgs.writeShellScriptBin "claude" ''
@@ -209,6 +209,13 @@ let
           exit 1
         fi
       fi
+      # it lists and runs what Ollama has: one store for both
+      export OLLAMA_MODELS=${config.services.ollama.models}
+      if [ -n "''${UNSLOTH_SERVE:-}" ]; then
+        # for your other devices (Tailscale only). Studio asks for its password;
+        # its server-side tools run commands as you, so they're off here.
+        exec "$bin" studio -H 0.0.0.0 -p "$port" --disable-tools
+      fi
       if curl -fs -o /dev/null --max-time 2 "http://127.0.0.1:$port"; then
         xdg-open "http://127.0.0.1:$port" >/dev/null 2>&1 &
         exit 0
@@ -230,7 +237,19 @@ in
 {
   imports = [ ../shared/ollama.nix ];
   services.ollama.host = lib.mkIf serveTailnet "0.0.0.0";   # firewall: Tailscale only
-  networking.firewall.interfaces.tailscale0.allowedTCPPorts = lib.mkIf serveTailnet [ 11434 ];
+  networking.firewall.interfaces.tailscale0.allowedTCPPorts = lib.mkIf serveTailnet [ 11434 8888 ];
+  # Once Unsloth Studio is installed (run `unsloth-studio` once), keep it up.
+  systemd.user.services.unsloth-studio = lib.mkIf serveTailnet {
+    description = "Unsloth Studio for your tailnet";
+    wantedBy = [ "default.target" ];
+    unitConfig = { ConditionUser = s.username; ConditionPathExists = "%h/.local/bin/unsloth"; };
+    environment = {
+      UNSLOTH_SERVE = "1";
+      NIX_LD = "/run/current-system/sw/share/nix-ld/lib/ld.so";
+      NIX_LD_LIBRARY_PATH = "/run/current-system/sw/share/nix-ld/lib";
+    } // lib.optionalAttrs ((s.aiModelsDir or null) != null) { HF_HOME = "${s.aiModelsDir}/huggingface"; };
+    serviceConfig = { ExecStart = "${unslothStudio}/bin/unsloth-studio"; Restart = "on-failure"; RestartSec = 30; };
+  };
   # PyTorch's ROCm/CUDA wheels (Unsloth) load these through nix-ld.
   programs.nix-ld.libraries = with pkgs; [ libdrm numactl elfutils zlib ];
   users.users.${s.username}.extraGroups = [ "kvm" "render" ];   # Cowork's VM; /dev/kfd (AMD compute)

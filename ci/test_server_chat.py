@@ -123,6 +123,21 @@ class RunnerTest(unittest.TestCase):
         self.assertFalse(self.fake.events[-1]["ok"])
         self.assertIn({"service": "jellyfin", "route": "home", "switchable": True}, self.r.routes())
 
+    def test_a_download_from_the_page_runs_beside_the_chat_and_only_once(self):
+        calls = []
+        self.r.pull_model = lambda name: (calls.append(name), __import__("time").sleep(0.3), (True, "success"))[2]
+        cmd = {"id": "d", "name": "pull_model", "args": {"name": "hf.co/org/repo-GGUF"}}
+        self.r.run_command(cmd)
+        self.r.run_command(cmd)                 # listed again while still running
+        self.r.downloading["d"].join(5)
+        self.assertEqual(calls, ["hf.co/org/repo-GGUF"])
+        self.assertTrue(self.fake.events[-1]["ok"])
+
+    def test_a_download_of_anything_else_is_refused(self):
+        self.r.run_command({"id": "e", "name": "pull_model", "args": {"name": "http://evil/x"}})
+        self.r.downloading["e"].join(5)
+        self.assertFalse(self.fake.events[-1]["ok"])
+
 
 if __name__ == "__main__":
     unittest.main()

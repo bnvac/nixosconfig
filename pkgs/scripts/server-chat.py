@@ -279,9 +279,32 @@ def handle_job(job):
     benos("event", {"type": "done", "messageId": mid, "ok": ok})
 
 
+downloading = {}                      # action id -> thread
+
+
+def download(action_id, name):
+    """A download clicked on the chat page. Slow, so it runs beside the chat."""
+    try:
+        args, why = check("pull_model", {"name": name})
+        ok, out = (False, why) if why else pull_model(args["name"])
+    except (OSError, ValueError, KeyError) as e:
+        ok, out = False, f"download failed: {e}"
+    try:
+        benos("event", {"type": "result", "actionId": action_id, "ok": ok, "result": redact(out) or "done"})
+    except (OSError, ValueError) as e:
+        print("server-chat: couldn't report a download:", e, flush=True)
+
+
 def run_command(cmd):
-    """Route switches from the Tunnels page: the only thing BenOS may ask for without the model."""
+    """The two things BenOS may ask for without the model: a route switch, a model download."""
     args = cmd.get("args") or {}
+    if cmd.get("name") == "pull_model":
+        # it stays listed until its result is in, so only start it once
+        t = downloading.get(cmd["id"])
+        if t is None or not t.is_alive():
+            t = downloading[cmd["id"]] = threading.Thread(target=download, args=(cmd["id"], args.get("name")), daemon=True)
+            t.start()
+        return
     service, route = args.get("service"), args.get("route")
     if cmd.get("name") != "set_route" or service not in ROUTABLE or route not in ("vpn", "home"):
         ok, out = False, "refused: not a route this server lets you change"

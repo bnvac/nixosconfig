@@ -16,6 +16,12 @@ anytime.
   `wallpapers`, `rice`, `backup`, `tidy`, `site-push`, `neb-*`, etc.).
 
 <!-- MEMORY_UPDATE_START -->
+### Update: 2026-12-26 (Unsloth shared, one store, downloads from BenOS)
+* **Decisions/Changes**: Ollama runs as a fixed user so Unsloth Studio can read its store (OLLAMA_MODELS). Desktop user service shares Studio on tailscale0:8888 with `--disable-tools`. The runner accepts `pull_model` commands from BenOS and downloads in a thread. homelab.chat stays on by default.
+* **Known Bugs/Gaps**: Not run on NixOS: the /var/lib/private/ollama migration, Studio user service, Studio listing Ollama models.
+<!-- MEMORY_UPDATE_END -->
+
+<!-- MEMORY_UPDATE_START -->
 ### Update: 2026-12-26 (models on the desktop)
 * **Decisions/Changes**: The server runs no models: `homelab-ai-link` forwards 127.0.0.1:11434 to the desktop's Ollama over Tailscale (`homelab.aiFrom`, default "auto"). Desktops with `ai` open 11434 on tailscale0.
 * **Known Bugs/Gaps**: Not run on NixOS. AI on the server is unavailable while the desktop is off or asleep.
