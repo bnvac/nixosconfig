@@ -86,6 +86,14 @@ to add. If you made your own Jellyfin account first, it's kept: setup adds its o
 key and a hidden `homelab` account, and makes you a Seerr admin.
 `homelab dns` points every tailnet device at this Pi-hole.
 
+## The models run on your desktop
+
+The server runs none: Open WebUI, the server chat and the agents there use Ollama on your
+desktop over Tailscale, which must be on and awake. It is found by itself (your own devices
+only); `homelab.aiFrom = "name"` picks one, `"local"` runs models on the server instead.
+The desktop needs the `ai` module and one `menu update`. Ollama has no password, so any
+device on your tailnet can use it.
+
 ## Server chat and Tunnels (BenOS)
 
 With `homelab.benos.url` set and `ai` on (turn it off with `homelab.chat = false;`), BenOS → Lab has:

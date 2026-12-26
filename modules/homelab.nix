@@ -136,6 +136,10 @@ let
   # ── BenOS server chat and Tunnels (pkgs/scripts/server-chat.py) ──
   # A local model you talk to from BenOS. It can only do the fixed actions in
   # that script, and restarts/downloads wait for your Approve.
+  # The models run on your desktop, not here (pkgs/scripts/ai-link.py).
+  # homelab.aiFrom: "auto" finds it, or name it; "local" runs them on this machine.
+  aiFrom = h.aiFrom or "auto";
+  remoteAi = aiOn && aiFrom != "local";
   chat = (h.chat or true) && benosUrl != "" && aiOn;
   chatServices = lib.filterAttrs (_: units: units != [ ]) {
     jellyfin = lib.optional (on "media") "jellyfin.service";
@@ -152,7 +156,7 @@ let
     prowlarr = lib.optional arr "prowlarr.service";
     seerr = lib.optional seerr "seerr.service";
     open-webui = lib.optional aiOn "open-webui.service";
-    ollama = [ "ollama.service" ];
+    ollama = [ (if remoteAi then "homelab-ai-link.service" else "ollama.service") ];
     torrent-vpn = lib.optional vpnOn "torrent-netns.service";
   };
   # Services whose traffic can be switched: name -> the user they run as.
@@ -339,6 +343,7 @@ let
         ++ [ "tailscaled" ]
         ++ lib.optional (benosUrl != "") "benos-agent"
         ++ lib.optional chat "homelab-chat"
+        ++ lib.optional remoteAi "homelab-ai-link"
       )})
       show() { printf '  %-14s %s\n' "$1" "$2"; }
       vpn() {
@@ -934,6 +939,22 @@ in
       ++ lib.optionals lan [ "192.168.0.0/16" "10.0.0.0/8" "172.16.0.0/12" ];
   };
 
+  # No models on this machine: port 11434 here is your desktop's Ollama.
+  services.ollama.enable = lib.mkIf remoteAi (lib.mkForce false);
+  systemd.timers.model-share = lib.mkIf remoteAi { enable = false; };
+  environment.systemPackages = lib.optional remoteAi pkgs.ollama;   # the `ollama` command
+  systemd.services.homelab-ai-link = lib.mkIf remoteAi {
+    description = "Use your desktop's models (Ollama over Tailscale)";
+    wantedBy = [ "multi-user.target" ];
+    after = [ "tailscaled.service" ];
+    path = [ config.services.tailscale.package ];
+    environment.AI_FROM = aiFrom;
+    serviceConfig = {
+      ExecStart = "${pkgs.python3}/bin/python3 -u ${../pkgs/scripts/ai-link.py}";
+      DynamicUser = true; Restart = "always"; RestartSec = 5;
+    };
+  };
+
   # ── Immich: your own Google Photos ───────────────────────────────────────
   # The Immich phone app backs up your camera roll here automatically
   # (server http://photos.home.arpa, over Tailscale, from anywhere). Faces,
@@ -1192,7 +1213,7 @@ in
     description = "Server chat from BenOS (local model, fixed actions)";
     wantedBy = [ "multi-user.target" ];
     wants = [ "network-online.target" ];
-    after = [ "network-online.target" "ollama.service" ];
+    after = [ "network-online.target" (if remoteAi then "homelab-ai-link.service" else "ollama.service") ];
     unitConfig.ConditionPathExists = "/etc/benos-agent.env";    # same token as the agent
     path = [ config.systemd.package ];
     environment = {
@@ -1202,6 +1223,7 @@ in
       FIXED_ROUTES = builtins.toJSON fixedRoutes;
       ROUTES_FILE = routesFile;
       VPN_STATE = vpnState;
+      MIN_FREE_GB = if remoteAi then "0" else "20";    # downloads land on the desktop
       DISK_PATH = if (s.aiModelsDir or null) != null then s.aiModelsDir else "/var/lib";
     };
     serviceConfig = {
