@@ -16,6 +16,12 @@ anytime.
   `wallpapers`, `rice`, `backup`, `tidy`, `site-push`, `neb-*`, etc.).
 
 <!-- MEMORY_UPDATE_START -->
+### Update: 2026-12-27 (Transmission)
+* **Decisions/Changes**: Root cause from `live`: `<dataDir>/torrents/.incomplete` missing (status 226/NAMESPACE). Nothing starts nixpkgs' `transmission-setup`, so tmpfiles now makes the folder.
+* **Known Bugs/Gaps**: Fix not yet confirmed on `live`.
+<!-- MEMORY_UPDATE_END -->
+
+<!-- MEMORY_UPDATE_START -->
 ### Update: 2026-12-26 (music, one model folder)
 * **Decisions/Changes**: User chose Jellyfin for music: `<dataDir>/media/Music` + Music library. model-share also exports every Ollama model as `<models>/gguf/<name>/<name>.gguf` (LM Studio sees it as `ollama`).
 * **Known Bugs/Gaps**: Not run on NixOS. Transmission cause unknown (needs its journal).
