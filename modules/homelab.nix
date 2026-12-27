@@ -683,7 +683,9 @@ in
     };
   };
   users.users.${s.username}.extraGroups = lib.optional torrent "transmission";
+  # .incomplete too: Transmission can't start without it, and nothing starts nixpkgs' transmission-setup
   systemd.tmpfiles.rules = lib.optional torrent "d ${dataDir}/torrents 0775 transmission transmission -"
+    ++ lib.optional torrent "d ${dataDir}/torrents/.incomplete 0775 transmission transmission -"
     ++ lib.optional (on "media") "d ${dataDir}/media 2775 ${s.username} jellyfin -"     # Jellyfin's library
     ++ lib.optional (on "media") "d ${dataDir}/media/Music 2775 ${s.username} jellyfin -"
     ++ lib.optionals arr [ "d ${dataDir}/media/Films 2775 ${s.username} jellyfin -"
