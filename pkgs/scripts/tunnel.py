@@ -6,6 +6,9 @@
 #   tunnel status          the active level and where everything goes
 #   tunnel pick            choose a level from a pop-up list (dmenu)
 #
+# Before anything changes, you're shown the open apps and windows it would
+# affect and asked (-y skips the question).
+#
 # Kinds of traffic (rows) and where each can go:
 #   System & updates   normal, VPN                  (root and Nix: packages, updates)
 #   Browser            normal, VPN, Tor, blocked    (the apps listed in settings tunnels.classes)
@@ -160,6 +163,111 @@ def nft_rules(data, uid, nixbld):
     ]) + "\n"
 
 
+# ── warn before switching ──────────────────────────────────────────────────
+def windows():
+    """(pid, title) of every window the window manager knows."""
+    def xprop(*a):
+        try:
+            return subprocess.run(["xprop", *a], capture_output=True, encoding="utf-8", errors="replace", timeout=3,
+                                  env=dict(os.environ, LC_ALL="C.UTF-8")).stdout       # or titles come out escaped
+        except (OSError, subprocess.SubprocessError):
+            return ""
+    found = []
+    for wid in re.findall(r"0x[0-9a-f]+", xprop("-root", "_NET_CLIENT_LIST")):
+        info = xprop("-id", wid, "-notype", "_NET_WM_PID", "_NET_WM_NAME", "WM_NAME")
+        pid = re.search(r"_NET_WM_PID = (\d+)", info)
+        title = re.search(r'^(?:_NET_)?WM_NAME = "(.*)"$', info, re.M)
+        if pid and title:
+            found.append((int(pid.group(1)), title.group(1).replace('\\"', '"')))
+    return found
+
+
+def cgroup_app(pid):
+    """(class, app) from the scope `tunnel launch` started the process in."""
+    try:
+        with open(f"/proc/{pid}/cgroup") as f:
+            path = f.read()
+    except OSError:
+        return "other", None
+    m = re.search(r"/tunnel-(\w+)\.slice/(?:tunnel-\w+-(.+)-\d+-[0-9a-f]+\.scope)?", path)
+    return (m.group(1), m.group(2)) if m else ("other", None)
+
+
+def open_apps():
+    """{class: {app: [window titles]}} — apps with no window (in the tray) too."""
+    apps = {}
+    for d in os.listdir("/proc"):
+        try:
+            if d.isdigit() and os.stat(f"/proc/{d}").st_uid == os.getuid():
+                cls, app = cgroup_app(int(d))
+                if app:
+                    apps.setdefault(cls, {}).setdefault(app, [])
+        except OSError:
+            continue
+    for pid, title in windows():
+        cls, app = cgroup_app(pid)
+        if not app:
+            try:
+                with open(f"/proc/{pid}/comm") as f:
+                    app = f.read().strip().lstrip(".")
+            except OSError:
+                continue
+        apps.setdefault(cls, {}).setdefault(app, []).append(title)
+    return apps
+
+
+def effect(before, after):
+    if after == "block":
+        return "loses its network"
+    if after == "tor":
+        return "only goes through Tor after you close and reopen it"
+    if before == "tor":
+        return "stays on Tor until you close and reopen it"
+    return f"connections drop and reconnect ({WORD[before]} → {WORD[after]})"
+
+
+def warning(old, new, apps):
+    """What switching would do to what's open now; empty if nothing open is touched."""
+    lines = []
+    for key, title, _a in ROWS:
+        if old[key] == new[key] or not apps.get(key):
+            continue
+        lines.append(f"{title}: {effect(old[key], new[key])}")
+        for app, titles in sorted(apps[key].items()):
+            lines += [f"   {app}: {x[:90]}" for x in titles[:8]] or [f"   {app} (running)"]
+            if len(titles) > 8:
+                lines.append(f"   {app}: and {len(titles) - 8} more windows")
+    if lines and any("Browser" in x for x in lines):
+        lines.append("(Only the front tab of each browser window can be seen; check your other tabs.)")
+    return lines
+
+
+def confirm(old, new):
+    lines = warning(old, new, open_apps())
+    if not lines or os.environ.get("TUNNEL_YES"):
+        return True
+    if sys.stdin.isatty():
+        print(f"Switching to {new['name']} affects what you have open:\n  " + "\n  ".join(lines), file=sys.stderr)
+        try:
+            return input("Switch anyway? [y/N] ").strip().lower() in ("y", "yes")
+        except (EOFError, KeyboardInterrupt):
+            return False
+    if os.environ.get("DISPLAY"):                   # first entry is what Enter picks: stay
+        r = subprocess.run(["dmenu", "-i", "-l", str(min(len(lines) + 2, 25)), "-p", f"Switch to {new['name']}?"],
+                           input="\n".join(["No, stay", "Yes, switch"] + lines), capture_output=True, text=True)
+        return r.returncode == 0 and r.stdout.strip() == "Yes, switch"
+    return True                                     # nobody there to ask
+
+
+def switch(data, name):
+    new = next(lv for lv in data["levels"] if lv["name"] == name)
+    if not confirm(active(data), new):
+        print(f"tunnel: stayed on {data['active']}")
+        sys.exit(1)
+    data["active"] = name
+    save(data)
+
+
 # ── the levels screen ──────────────────────────────────────────────────────
 class Screen:
     def __init__(self, scr):
@@ -184,6 +292,18 @@ class Screen:
         curses.noecho()
         curses.curs_set(0)
         return text or initial
+
+    def confirm(self, old, new):
+        lines = warning(old, new, open_apps())
+        if not lines:
+            return True
+        h, w = self.scr.getmaxyx()
+        self.scr.erase()
+        lines = [f"Switching to {new['name']} affects what you have open:", ""] + lines
+        for y, line in enumerate(lines[: h - 2]):
+            self.scr.addstr(y, 1, line[: w - 2])
+        self.scr.addstr(h - 1, 0, "Switch anyway? y / N"[: w - 1], curses.A_BOLD)
+        return self.scr.get_wch() in ("y", "Y")
 
     def draw(self):
         s, d = self.scr, self.data
@@ -243,10 +363,17 @@ class Screen:
             elif k in ("\n", "\r", curses.KEY_ENTER):
                 key, title, allowed = ROWS[self.row]
                 lv = d["levels"][self.col]
-                lv[key] = allowed[(allowed.index(lv[key]) + 1) % len(allowed)]
+                new = dict(lv, **{key: allowed[(allowed.index(lv[key]) + 1) % len(allowed)]})
+                if lv["name"] == d["active"] and not self.confirm(lv, new):    # changes traffic now
+                    self.msg = "Left as it was."
+                    continue
+                lv[key] = new[key]
                 save(d)
                 self.msg = f"{lv['name']}: {title} → {WORD[lv[key]]}"
             elif k in (" ", "u"):
+                if not self.confirm(active(d), d["levels"][self.col]):
+                    self.msg = f"Stayed on {d['active']}."
+                    continue
                 d["active"] = d["levels"][self.col]["name"]
                 save(d)
                 self.msg = f"Now on level {self.col}: {d['active']} (takes a few seconds)"
@@ -268,6 +395,10 @@ class Screen:
                 if n == 1:
                     self.msg = "That's the only level."
                     continue
+                if d["levels"][self.col]["name"] == d["active"]:
+                    fallback = next(lv for j, lv in enumerate(d["levels"]) if j != self.col)
+                    if not self.confirm(d["levels"][self.col], fallback):
+                        continue
                 gone = d["levels"].pop(self.col)
                 if d["active"] == gone["name"]:
                     d["active"] = d["levels"][0]["name"]
@@ -278,6 +409,9 @@ class Screen:
 
 # ── commands ───────────────────────────────────────────────────────────────
 def main(a):
+    if "-y" in a[:2]:
+        os.environ["TUNNEL_YES"] = "1"
+        a = [x for x in a if x != "-y"]
     cmd = a[0] if a else ("screen" if sys.stdin.isatty() and sys.stdout.isatty() else "status")
     if cmd == "screen":
         os.environ.setdefault("ESCDELAY", "25")
@@ -292,14 +426,12 @@ def main(a):
         if not name:
             sys.exit("tunnel: no such level. Levels: " + ", ".join(
                 f"{i} {lv['name']}" for i, lv in enumerate(d["levels"])))
-        d["active"] = name
-        save(d)
+        switch(d, name)
         print(describe(d))
     elif cmd == "next":
         d = load()
         i = d["levels"].index(active(d))
-        d["active"] = d["levels"][(i + 1) % len(d["levels"])]["name"]
-        save(d)
+        switch(d, d["levels"][(i + 1) % len(d["levels"])]["name"])
         print(describe(d))
     elif cmd == "pick":
         d = load()
@@ -308,22 +440,19 @@ def main(a):
                            capture_output=True, text=True)
         choice = r.stdout.strip().split(" ")[0]
         if r.returncode == 0 and choice.isdigit() and int(choice) < len(d["levels"]):
-            d["active"] = d["levels"][int(choice)]["name"]
-            save(d)
+            switch(d, d["levels"][int(choice)]["name"])
             subprocess.run(["notify-send", "-a", "Tunnel", "Tunnel level", describe(d)])
     elif cmd == "use-vpn":                          # `vpn on`: the first level that uses it
         d = load()
         lv = next((x for x in d["levels"] if "vpn" in [x[k] for k, _t, _a in ROWS]), None)
         if lv:
-            d["active"] = lv["name"]
-            save(d)
+            switch(d, lv["name"])
         print(describe(d))
     elif cmd == "use-novpn":                        # `vpn off`: the first level without it
         d = load()
         lv = next((x for x in d["levels"] if "vpn" not in [x[k] for k, _t, _a in ROWS]), None)
         if lv:
-            d["active"] = lv["name"]
-            save(d)
+            switch(d, lv["name"])
         print(describe(d))
     elif cmd == "needs-vpn":
         lv = active(load())

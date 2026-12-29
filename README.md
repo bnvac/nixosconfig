@@ -116,6 +116,9 @@ Browser / Chat / Games: `tunnels.classes` in settings. The VPN connects only whi
 and on a network that blocks VPNs that traffic takes the normal connection, so you never lose the
 internet (`vpn never` on a network that always blocks it). One app by hand: `via tor|clear APP`.
 
+Before a switch touches anything you have open, it lists those apps and window titles and asks
+(`tunnel -y use 1` skips the question).
+
 **USB lock** (laptops; `usbLock`): while the screen is locked, only USB devices the machine already knows
 work, so a "keyboard" stick that types commands is kept out. You're told after unlocking.
 
