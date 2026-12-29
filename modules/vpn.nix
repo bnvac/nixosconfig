@@ -114,7 +114,7 @@ let
     nativeBuildInputs = [ pkgs.makeWrapper ];
     postBuild = ''
       wrapProgram $out/bin/tunnel --set TUNNEL_DEFAULTS ${defaults} \
-        --prefix PATH : ${lib.makeBinPath (with pkgs; [ networkmanager procps systemd oniux dmenu libnotify ])}
+        --prefix PATH : ${lib.makeBinPath (with pkgs; [ networkmanager procps systemd oniux dmenu libnotify xprop ])}
     '';
   };
 
@@ -302,8 +302,8 @@ let
           exit 1
           ;;
         on)
+          tunnel use-vpn          # asks first; "no" stops here
           rm -f ${state}/blocked/* 2>/dev/null || true
-          tunnel use-vpn
           echo "The VPN connects within a few seconds (blocked networks get another try)." ;;
         off)
           tunnel use-novpn

@@ -16,6 +16,12 @@ anytime.
   `wallpapers`, `rice`, `backup`, `tidy`, `site-push`, `neb-*`, etc.).
 
 <!-- MEMORY_UPDATE_START -->
+### Update: 2026-12-29 (switch warnings, Discord)
+* **Decisions/Changes**: Every `tunnel` switch (and `vpn on/off`) lists affected open apps/window titles and asks; `tunnel -y` skips.
+* **Known Bugs/Gaps**: Not run on the machine. Browser warning sees only each window's front tab. Discord crashes (SIGTRAP) and something flooding its IPC socket: cause unknown.
+<!-- MEMORY_UPDATE_END -->
+
+<!-- MEMORY_UPDATE_START -->
 ### Update: 2026-12-27 (Transmission)
 * **Decisions/Changes**: Root cause from `live`: `<dataDir>/torrents/.incomplete` missing (status 226/NAMESPACE). Nothing starts nixpkgs' `transmission-setup`, so tmpfiles now makes the folder.
 * **Known Bugs/Gaps**: Fix not yet confirmed on `live`.
